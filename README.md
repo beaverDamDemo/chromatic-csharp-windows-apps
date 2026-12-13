@@ -2,26 +2,35 @@
 
 Two WPF apps for Windows: **ChromaticEditor** (text editor) and **ChromaticTables** (table viewer).
 
-## Requirements
+## Download
+
+- [Chromatic Editor installer](https://github.com/beaverDamDemo/chromatic-csharp-windows-apps/releases/latest/download/ChromaticEditor-editor-Setup.exe)
+- [Chromatic Tables installer](https://github.com/beaverDamDemo/chromatic-csharp-windows-apps/releases/latest/download/ChromaticTables-tables-Setup.exe)
+
+Run the downloaded Setup.exe; no administrator rights are needed. Windows may warn that the app is unrecognized because it is not code-signed: choose **More info → Run anyway**. The apps update themselves. Older versions are on the [Releases page](https://github.com/beaverDamDemo/chromatic-csharp-windows-apps/releases).
+
+## Development
+
+Requirements:
 
 - Windows
 - [.NET 11 SDK](https://dotnet.microsoft.com/download)
 
-## Run
+### Run
 
 ```powershell
 dotnet run --project .\ChromaticEditor\ChromaticEditor.csproj
 dotnet run --project .\ChromaticTables\ChromaticTables.csproj
 ```
 
-## Test
+### Test
 
 ```powershell
 dotnet run --project .\ChromaticEditor.Tests\ChromaticEditor.Tests.csproj
 dotnet run --project .\ChromaticTables.Tests\ChromaticTables.Tests.csproj
 ```
 
-## Project layout
+### Project layout
 
 | Folder | Contents |
 | --- | --- |
@@ -31,7 +40,7 @@ dotnet run --project .\ChromaticTables.Tests\ChromaticTables.Tests.csproj
 | `scripts/release.ps1` | Builds installers with [Velopack](https://velopack.io) |
 | `.github/workflows/release.yml` | Publishes a GitHub release when a version tag is pushed |
 
-## Release
+### Release
 
 Push a version tag higher than the last one:
 
