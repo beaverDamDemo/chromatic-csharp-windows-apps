@@ -71,3 +71,26 @@ To run the shortcut, theme, search, and recovery checks:
 ```powershell
 dotnet run --project .\ChromaticEditor.Tests\ChromaticEditor.Tests.csproj
 ```
+
+## Installing and updates
+
+Download `ChromaticEditor-editor-Setup.exe` or `ChromaticTables-tables-Setup.exe` from the [latest release](https://github.com/beaverDamDemo/chromatic-csharp-windows-apps/releases/latest) and run it. No administrator rights are needed; each app installs into `%LOCALAPPDATA%`.
+
+Installed apps check GitHub Releases at startup. A newer version is downloaded in the background and the status bar shows **Update x.y.z ready**; it installs when you close the app, so open work is never interrupted. Copies started with `dotnet run` or from Visual Studio don't check for updates.
+
+### Publishing a release
+
+Update checks use [Velopack](https://velopack.io). To publish a new version of both apps, push a version tag:
+
+```powershell
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+The **Release** GitHub Actions workflow runs the checks, builds both apps, and publishes the GitHub release `v1.0.1` containing the installers and update packages. Versions must increase: installed apps only update to a higher version.
+
+To build the installers locally without publishing (requires `dotnet tool install -g vpk`):
+
+```powershell
+.\scripts\release.ps1 -Version 1.0.1
+```

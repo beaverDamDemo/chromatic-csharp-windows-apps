@@ -37,6 +37,7 @@ public partial class MainWindow : Window
         LoadShortcuts(showSuccess: false);
         InitializeRecovery();
         Editor.Focus();
+        Loaded += CheckForUpdates;
     }
 
     private void LoadInitialTheme()

@@ -132,6 +132,8 @@
         <DockPanel Grid.Row="4" Margin="2,4,2,0">
             <TextBlock DockPanel.Dock="Right" x:Name="PositionLabel" Foreground="{DynamicResource MutedForeground}"/>
             <TextBlock DockPanel.Dock="Right" x:Name="ZoomLabel" Foreground="{DynamicResource MutedForeground}" Margin="0,0,14,0"/>
+            <TextBlock DockPanel.Dock="Right" x:Name="UpdateLabel" Visibility="Collapsed" Foreground="{DynamicResource Accent}"
+                       FontWeight="SemiBold" Margin="0,0,14,0"/>
             <StackPanel Orientation="Horizontal">
                 <Ellipse Width="8" Height="8" Fill="{DynamicResource Selection}" Margin="0,0,8,0"/>
                 <TextBlock Text="UTF-8  /  PLAIN TEXT" Foreground="{DynamicResource MutedForeground}" FontSize="11" FontWeight="Bold"/>

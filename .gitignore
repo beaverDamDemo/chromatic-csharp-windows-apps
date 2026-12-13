@@ -11,3 +11,4 @@
 *.pfx
 *.p12
 *.key
+/releases/

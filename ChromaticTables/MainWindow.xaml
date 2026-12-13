@@ -258,6 +258,8 @@
 
         <DockPanel Grid.Row="4" Margin="2,8,2,0">
             <TextBlock x:Name="EditStatus" DockPanel.Dock="Right" Text="EDITABLE COPY" Foreground="#7C3A78" FontWeight="Bold" FontSize="11"/>
+            <TextBlock x:Name="UpdateLabel" DockPanel.Dock="Right" Visibility="Collapsed" Foreground="{DynamicResource MutedForeground}"
+                       FontWeight="SemiBold" Margin="0,0,14,0"/>
             <TextBlock x:Name="StatusText" Text="No file open" Foreground="{DynamicResource MutedForeground}" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
     </Grid>

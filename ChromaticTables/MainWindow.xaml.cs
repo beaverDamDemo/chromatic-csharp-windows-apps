@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     public MainWindow() : this(ViewSettingsStore.DefaultDirectory, Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ChromaticTables", "theme.txt"))
     {
+        Loaded += CheckForUpdates;
     }
 
     internal MainWindow(string settingsDirectory, string? themePath = null)
