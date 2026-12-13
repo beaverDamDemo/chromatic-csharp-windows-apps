@@ -1,18 +1,19 @@
 using System.Windows;
+using System.Windows.Controls;
 using Chromatic.Updates;
 
 namespace ChromaticTables;
 
 public partial class MainWindow
 {
+    private UpdateController? updates;
+    private UpdateController Updates => updates ??= new UpdateController(this, UpdateLabel, ApplyDialogTheme);
+
     private async void RunStartupTasks(object? sender, RoutedEventArgs e)
     {
         ShortcutSetup.OfferChoice(this, "Chromatic Tables", ApplyDialogTheme);
-
-        string? version = await AppUpdater.DownloadUpdateAsync();
-        if (version is null) return;
-        UpdateLabel.Text = $"Update {version} ready";
-        UpdateLabel.ToolTip = $"Version {version} has been downloaded and installs when you close the app.";
-        UpdateLabel.Visibility = Visibility.Visible;
+        await Updates.CheckInBackgroundAsync();
     }
+
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e) => await Updates.CheckNowAsync((Button)sender);
 }

@@ -1,7 +1,7 @@
 <Window x:Class="ChromaticEditor.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Chromatic Editor" Height="740" Width="1100" Icon="Assets\ChromaticEditor.ico"
+        Title="Chromatic Editor" Height="740" Width="1100" WindowState="Maximized" Icon="Assets\ChromaticEditor.ico"
         MinHeight="480" MinWidth="720" Background="{DynamicResource ShellBackground}"
         FontFamily="Segoe UI" Foreground="{DynamicResource ShellForeground}"
         PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing">
@@ -72,6 +72,7 @@
             <Button Content="A+" ToolTip="Zoom in" AutomationProperties.Name="Zoom in" Style="{StaticResource ToolbarButton}" Click="ZoomIn_Click"/>
             <Button Content="Edit shortcuts JSON" Style="{StaticResource ToolbarButton}" Click="EditShortcuts_Click"/>
             <Button Content="Reload shortcuts" Style="{StaticResource ToolbarButton}" Click="ReloadShortcuts_Click"/>
+            <Button Content="Check for updates" Style="{StaticResource ToolbarButton}" Click="CheckUpdates_Click"/>
             <Button x:Name="ThemeButton" AutomationProperties.Name="Change theme"
                     Style="{StaticResource AccentButton}" Click="ChangeTheme_Click">
                 <Canvas Width="18" Height="18" IsHitTestVisible="False">
@@ -132,7 +133,7 @@
         <DockPanel Grid.Row="4" Margin="2,4,2,0">
             <TextBlock DockPanel.Dock="Right" x:Name="PositionLabel" Foreground="{DynamicResource MutedForeground}"/>
             <TextBlock DockPanel.Dock="Right" x:Name="ZoomLabel" Foreground="{DynamicResource MutedForeground}" Margin="0,0,14,0"/>
-            <TextBlock DockPanel.Dock="Right" x:Name="UpdateLabel" Visibility="Collapsed" Foreground="{DynamicResource Accent}"
+            <TextBlock DockPanel.Dock="Right" x:Name="UpdateLabel" Visibility="Collapsed" Foreground="{DynamicResource ShellForeground}" TextDecorations="Underline"
                        FontWeight="SemiBold" Margin="0,0,14,0"/>
             <StackPanel Orientation="Horizontal">
                 <Ellipse Width="8" Height="8" Fill="{DynamicResource Selection}" Margin="0,0,8,0"/>

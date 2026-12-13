@@ -176,6 +176,15 @@
                     </Button>
                 </StackPanel>
             </Border>
+            <Border Style="{StaticResource ToolbarGroup}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="APP" Style="{StaticResource GroupLabel}"/>
+                    <Button ToolTip="Check for updates" AutomationProperties.Name="Check for updates"
+                            Style="{StaticResource ToolbarButton}" Click="CheckUpdates_Click">
+                        <Path Style="{StaticResource ToolbarIcon}" Data="M 15,9 A 6,6 0 1 1 13.2,4.8 M 13.2,1 L 13.2,4.8 9.4,4.8"/>
+                    </Button>
+                </StackPanel>
+            </Border>
         </WrapPanel>
 
         <Border Grid.Row="2" Background="{DynamicResource ButtonBackground}" BorderBrush="{DynamicResource ButtonBorder}" BorderThickness="1"
@@ -258,7 +267,7 @@
 
         <DockPanel Grid.Row="4" Margin="2,8,2,0">
             <TextBlock x:Name="EditStatus" DockPanel.Dock="Right" Text="EDITABLE COPY" Foreground="#7C3A78" FontWeight="Bold" FontSize="11"/>
-            <TextBlock x:Name="UpdateLabel" DockPanel.Dock="Right" Visibility="Collapsed" Foreground="{DynamicResource MutedForeground}"
+            <TextBlock x:Name="UpdateLabel" DockPanel.Dock="Right" Visibility="Collapsed" Foreground="{DynamicResource ShellForeground}" TextDecorations="Underline"
                        FontWeight="SemiBold" Margin="0,0,14,0"/>
             <TextBlock x:Name="StatusText" Text="No file open" Foreground="{DynamicResource MutedForeground}" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
