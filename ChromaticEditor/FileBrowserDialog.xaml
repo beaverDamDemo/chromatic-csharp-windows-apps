@@ -1,0 +1,79 @@
+<Window x:Class="ChromaticEditor.FileBrowserDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Background="{DynamicResource ShellBackground}" Foreground="{DynamicResource ShellForeground}"
+        FontFamily="Segoe UI" Width="760" Height="590" MinWidth="560" MinHeight="430"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="DialogStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+            <Border Width="10" Height="30" CornerRadius="5" Background="{DynamicResource Accent}" Margin="0,0,12,0"/>
+            <TextBlock x:Name="Heading" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+        </StackPanel>
+        <DockPanel Grid.Row="1" Margin="0,0,0,10">
+            <Button DockPanel.Dock="Right" Content="Go" Margin="6,0,0,0" MinWidth="54"
+                    Style="{StaticResource DialogButton}" Click="Go_Click"/>
+            <Button DockPanel.Dock="Left" Content="Up" Margin="0,0,6,0" MinWidth="54"
+                    Style="{StaticResource DialogButton}" Click="Up_Click"/>
+            <TextBox x:Name="LocationBox" AutomationProperties.Name="Folder path"
+                     Style="{StaticResource DialogTextBox}" KeyDown="LocationBox_KeyDown"/>
+        </DockPanel>
+        <Border Grid.Row="2" Background="{DynamicResource ButtonBackground}"
+                BorderBrush="{DynamicResource ButtonBorder}" BorderThickness="1" CornerRadius="6" Padding="4">
+            <ListBox x:Name="Entries" Background="Transparent" BorderThickness="0"
+                     Foreground="{DynamicResource ShellForeground}" AutomationProperties.Name="Files and folders"
+                     SelectionChanged="Entries_SelectionChanged" MouseDoubleClick="Entries_MouseDoubleClick"
+                     KeyDown="Entries_KeyDown" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Padding" Value="8,6"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel>
+                            <TextBlock Text="{Binding Kind}" Foreground="{DynamicResource MutedForeground}"
+                                       FontSize="11" Width="52" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+        <Grid Grid.Row="3" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="File name" VerticalAlignment="Center" Margin="0,0,10,0" FontWeight="SemiBold"/>
+            <TextBox x:Name="FileNameBox" Grid.Column="1" AutomationProperties.Name="File name"
+                     Style="{StaticResource DialogTextBox}" KeyDown="FileNameBox_KeyDown"/>
+            <ComboBox x:Name="FileTypeBox" Grid.Column="2" MinWidth="150" Margin="8,0,0,0"
+                      VerticalContentAlignment="Center" SelectionChanged="FileTypeBox_SelectionChanged"
+                      AutomationProperties.Name="File type">
+                <ComboBoxItem Content="Text files (*.txt)" IsSelected="True"/>
+                <ComboBoxItem Content="All files (*.*)"/>
+            </ComboBox>
+        </Grid>
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="Cancel" IsCancel="True" Style="{StaticResource DialogButton}" Margin="0,0,8,0"/>
+            <Button x:Name="ConfirmButton" Style="{StaticResource PrimaryDialogButton}" Click="Confirm_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

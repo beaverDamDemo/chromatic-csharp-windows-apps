@@ -1,0 +1,141 @@
+<Window x:Class="ChromaticEditor.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Chromatic Editor" Height="740" Width="1100" Icon="Assets\ChromaticEditor.ico"
+        MinHeight="480" MinWidth="720" Background="{DynamicResource ShellBackground}"
+        FontFamily="Segoe UI" Foreground="{DynamicResource ShellForeground}"
+        PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing">
+    <Window.Resources>
+        <SolidColorBrush x:Key="ShellBackground" Color="#FFF9D8"/>
+        <SolidColorBrush x:Key="ShellForeground" Color="#242138"/>
+        <SolidColorBrush x:Key="MutedForeground" Color="#665F73"/>
+        <SolidColorBrush x:Key="ButtonBackground" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="ButtonBorder" Color="#E9DE9D"/>
+        <SolidColorBrush x:Key="Accent" Color="#F8E63A"/>
+        <SolidColorBrush x:Key="EditorBackground" Color="#242138"/>
+        <SolidColorBrush x:Key="HeaderBackground" Color="#312D47"/>
+        <SolidColorBrush x:Key="EditorForeground" Color="#FFFDF2"/>
+        <SolidColorBrush x:Key="SecondaryAccent" Color="#6CE4E4"/>
+        <SolidColorBrush x:Key="Selection" Color="#C348A2"/>
+        <Style x:Key="ToolbarButton" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource ButtonBackground}"/>
+            <Setter Property="Foreground" Value="{DynamicResource ShellForeground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="Margin" Value="0,0,5,4"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
+            <Setter Property="Background" Value="{DynamicResource Accent}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+        </Style>
+        <Style x:Key="DocumentEditor" TargetType="TextBox">
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="8"/>
+            <Setter Property="Background" Value="{DynamicResource EditorBackground}"/>
+            <Setter Property="Foreground" Value="{DynamicResource EditorForeground}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource Accent}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource Selection}"/>
+            <Setter Property="SelectionOpacity" Value="0.55"/>
+            <Setter Property="IsInactiveSelectionHighlightEnabled" Value="True"/>
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="AcceptsReturn" Value="True"/>
+            <Setter Property="AcceptsTab" Value="True"/>
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="6">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <WrapPanel Grid.Row="0">
+            <Button Content="New" Style="{StaticResource ToolbarButton}" Click="New_Click"/>
+            <Button Content="Open" Style="{StaticResource ToolbarButton}" Click="Open_Click"/>
+            <Button Content="Save" Style="{StaticResource AccentButton}" Click="Save_Click"/>
+            <Button Content="Save as" Style="{StaticResource ToolbarButton}" Click="SaveAs_Click"/>
+            <Button Content="Print" Style="{StaticResource ToolbarButton}" Click="Print_Click"/>
+            <Button Content="Page setup" Style="{StaticResource ToolbarButton}" Click="PageSetup_Click"/>
+            <Button Content="Find" Style="{StaticResource ToolbarButton}" Click="Find_Click"/>
+            <Button x:Name="WrapButton" Content="Wrap: off" Style="{StaticResource ToolbarButton}" Click="Wrap_Click"/>
+            <Button Content="Font" Style="{StaticResource ToolbarButton}" Click="Font_Click"/>
+            <Button Content="A-" ToolTip="Zoom out" AutomationProperties.Name="Zoom out" Style="{StaticResource ToolbarButton}" Click="ZoomOut_Click"/>
+            <Button Content="A+" ToolTip="Zoom in" AutomationProperties.Name="Zoom in" Style="{StaticResource ToolbarButton}" Click="ZoomIn_Click"/>
+            <Button Content="Edit shortcuts JSON" Style="{StaticResource ToolbarButton}" Click="EditShortcuts_Click"/>
+            <Button Content="Reload shortcuts" Style="{StaticResource ToolbarButton}" Click="ReloadShortcuts_Click"/>
+            <Button x:Name="ThemeButton" AutomationProperties.Name="Change theme"
+                    Style="{StaticResource AccentButton}" Click="ChangeTheme_Click">
+                <Canvas Width="18" Height="18" IsHitTestVisible="False">
+                    <Path Data="M 9,1 C 4.5,1 1,4.2 1,8.5 C 1,12.7 4.5,16 8.6,16 L 10,16 C 11.1,16 11.6,15.2 11.2,14.4 C 10.6,13 11.4,12.1 12.7,12.1 L 14,12.1 C 16.2,12.1 17,10.5 17,8.5 C 17,4.2 13.5,1 9,1 Z"
+                          Stroke="{DynamicResource ShellForeground}" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                    <Ellipse Canvas.Left="4" Canvas.Top="7" Width="2.5" Height="2.5" Fill="{DynamicResource ShellForeground}"/>
+                    <Ellipse Canvas.Left="7" Canvas.Top="3.5" Width="2.5" Height="2.5" Fill="{DynamicResource ShellForeground}"/>
+                    <Ellipse Canvas.Left="11" Canvas.Top="4" Width="2.5" Height="2.5" Fill="{DynamicResource ShellForeground}"/>
+                </Canvas>
+            </Button>
+        </WrapPanel>
+
+        <TabControl x:Name="DocumentTabs" Grid.Row="1" Margin="0,0,0,5"
+                    SelectionChanged="DocumentTabs_SelectionChanged"
+                    Background="{DynamicResource ShellBackground}" Foreground="{DynamicResource ShellForeground}"
+                    BorderBrush="{DynamicResource ButtonBorder}" AutomationProperties.Name="Open documents"/>
+
+        <Border x:Name="SearchPanel" Grid.Row="2" Visibility="Collapsed" Background="{DynamicResource ButtonBackground}"
+                BorderBrush="{DynamicResource ButtonBorder}" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,5">
+            <StackPanel>
+                <WrapPanel>
+                    <TextBox x:Name="FindBox" Width="190" Margin="0,0,5,4" Padding="6,4"
+                             AutomationProperties.Name="Find text" KeyDown="FindBox_KeyDown"/>
+                    <Button Content="Find next" Style="{StaticResource ToolbarButton}" Click="FindNext_Click"/>
+                    <CheckBox x:Name="MatchCaseBox" Content="Match case" VerticalAlignment="Center" Margin="5,0,10,4"/>
+                    <Button Content="Close" Style="{StaticResource ToolbarButton}" Click="CloseFind_Click"/>
+                    <TextBlock x:Name="SearchStatus" VerticalAlignment="Center" Foreground="{DynamicResource MutedForeground}" Margin="5,0,0,4"/>
+                </WrapPanel>
+                <WrapPanel>
+                    <TextBox x:Name="ReplaceBox" Width="190" Margin="0,0,5,4" Padding="6,4" AutomationProperties.Name="Replace with"/>
+                    <Button Content="Replace" Style="{StaticResource ToolbarButton}" Click="Replace_Click"/>
+                    <Button Content="Replace all" Style="{StaticResource ToolbarButton}" Click="ReplaceAll_Click"/>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="3" CornerRadius="6" Background="{DynamicResource EditorBackground}" ClipToBounds="True">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Border Background="{DynamicResource HeaderBackground}" Padding="10,5">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="PLAIN TEXT" FontSize="11"
+                                   FontWeight="Bold" Foreground="{DynamicResource SecondaryAccent}"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="9" Height="9" Fill="{DynamicResource Accent}" Margin="0,0,7,0"/>
+                            <TextBlock x:Name="DocumentLabel" Foreground="{DynamicResource EditorForeground}" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Grid x:Name="EditorHost" Grid.Row="1"/>
+            </Grid>
+        </Border>
+
+        <DockPanel Grid.Row="4" Margin="2,4,2,0">
+            <TextBlock DockPanel.Dock="Right" x:Name="PositionLabel" Foreground="{DynamicResource MutedForeground}"/>
+            <TextBlock DockPanel.Dock="Right" x:Name="ZoomLabel" Foreground="{DynamicResource MutedForeground}" Margin="0,0,14,0"/>
+            <StackPanel Orientation="Horizontal">
+                <Ellipse Width="8" Height="8" Fill="{DynamicResource Selection}" Margin="0,0,8,0"/>
+                <TextBlock Text="UTF-8  /  PLAIN TEXT" Foreground="{DynamicResource MutedForeground}" FontSize="11" FontWeight="Bold"/>
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

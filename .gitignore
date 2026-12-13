@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+.vs/
+/publish/
+/.github/modernize/
+
+*.user
+*.suo
+.env
+.env.*
+*.pfx
+*.p12
+*.key
