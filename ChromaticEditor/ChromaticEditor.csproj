@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\AppUpdater.cs" Link="AppUpdater.cs" />
+    <Compile Include="..\Shared\ShortcutSetup.cs" Link="ShortcutSetup.cs" />
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 

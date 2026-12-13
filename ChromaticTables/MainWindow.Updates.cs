@@ -5,8 +5,10 @@ namespace ChromaticTables;
 
 public partial class MainWindow
 {
-    private async void CheckForUpdates(object? sender, RoutedEventArgs e)
+    private async void RunStartupTasks(object? sender, RoutedEventArgs e)
     {
+        ShortcutSetup.OfferChoice(this, "Chromatic Tables", ApplyDialogTheme);
+
         string? version = await AppUpdater.DownloadUpdateAsync();
         if (version is null) return;
         UpdateLabel.Text = $"Update {version} ready";

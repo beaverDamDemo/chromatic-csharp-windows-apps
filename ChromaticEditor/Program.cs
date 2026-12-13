@@ -1,3 +1,4 @@
+using Chromatic.Updates;
 using Velopack;
 
 namespace ChromaticEditor;
@@ -8,7 +9,7 @@ public static class Program
     public static void Main()
     {
         // Must be first: handles Velopack's install, update and uninstall hooks, then returns.
-        VelopackApp.Build().Run();
+        VelopackApp.Build().OnFirstRun(_ => ShortcutSetup.MarkFirstRun()).Run();
         var app = new App();
         app.InitializeComponent();
         app.Run();

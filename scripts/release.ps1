@@ -24,6 +24,7 @@ $repoUrl = 'https://github.com/beaverDamDemo/chromatic-csharp-windows-apps'
 # vpk targets .NET 10; let it run on newer runtimes too.
 $env:DOTNET_ROLL_FORWARD = 'Major'
 
+# Title names the installed shortcuts; it must match the title passed to ShortcutSetup.OfferChoice in each app.
 $apps = @(
     @{ Id = 'ChromaticEditor'; Title = 'Chromatic Editor'; Channel = 'editor'; Icon = 'ChromaticEditor\Assets\ChromaticEditor.ico' },
     @{ Id = 'ChromaticTables'; Title = 'Chromatic Tables'; Channel = 'tables'; Icon = $null }
