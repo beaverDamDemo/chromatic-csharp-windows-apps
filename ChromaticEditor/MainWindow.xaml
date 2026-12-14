@@ -4,7 +4,8 @@
         Title="Chromatic Editor" Height="740" Width="1100" WindowState="Maximized" Icon="Assets\ChromaticEditor.ico"
         MinHeight="480" MinWidth="720" Background="{DynamicResource ShellBackground}"
         FontFamily="Segoe UI" Foreground="{DynamicResource ShellForeground}"
-        PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing">
+        PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing"
+        AllowDrop="True" PreviewDragOver="Window_PreviewDragOver" PreviewDrop="Window_PreviewDrop">
     <Window.Resources>
         <SolidColorBrush x:Key="ShellBackground" Color="#FFF9D8"/>
         <SolidColorBrush x:Key="ShellForeground" Color="#242138"/>
@@ -30,6 +31,26 @@
         <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
             <Setter Property="Background" Value="{DynamicResource Accent}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+        </Style>
+        <Style x:Key="StatusButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource MutedForeground}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome" Background="Transparent" CornerRadius="3" Padding="4,1">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ButtonBackground}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="DocumentEditor" TargetType="TextBox">
             <Setter Property="BorderThickness" Value="0"/>
@@ -61,11 +82,13 @@
         <WrapPanel Grid.Row="0">
             <Button Content="New" Style="{StaticResource ToolbarButton}" Click="New_Click"/>
             <Button Content="Open" Style="{StaticResource ToolbarButton}" Click="Open_Click"/>
+            <Button x:Name="RecentButton" Content="Recent ▾" ToolTip="Recently opened files" Style="{StaticResource ToolbarButton}" Click="Recent_Click"/>
             <Button Content="Save" Style="{StaticResource AccentButton}" Click="Save_Click"/>
             <Button Content="Save as" Style="{StaticResource ToolbarButton}" Click="SaveAs_Click"/>
             <Button Content="Print" Style="{StaticResource ToolbarButton}" Click="Print_Click"/>
             <Button Content="Page setup" Style="{StaticResource ToolbarButton}" Click="PageSetup_Click"/>
             <Button Content="Find" Style="{StaticResource ToolbarButton}" Click="Find_Click"/>
+            <Button Content="Go to line" ToolTip="Go to line (Ctrl+G)" Style="{StaticResource ToolbarButton}" Click="GoToLine_Click"/>
             <Button x:Name="WrapButton" Content="Wrap: off" Style="{StaticResource ToolbarButton}" Click="Wrap_Click"/>
             <Button Content="Font" Style="{StaticResource ToolbarButton}" Click="Font_Click"/>
             <Button Content="A-" ToolTip="Zoom out" AutomationProperties.Name="Zoom out" Style="{StaticResource ToolbarButton}" Click="ZoomOut_Click"/>
@@ -96,8 +119,10 @@
                 <WrapPanel>
                     <TextBox x:Name="FindBox" Width="190" Margin="0,0,5,4" Padding="6,4"
                              AutomationProperties.Name="Find text" KeyDown="FindBox_KeyDown"/>
-                    <Button Content="Find next" Style="{StaticResource ToolbarButton}" Click="FindNext_Click"/>
+                    <Button Content="Find next" ToolTip="Find next (F3 or Enter)" Style="{StaticResource ToolbarButton}" Click="FindNext_Click"/>
+                    <Button Content="Find previous" ToolTip="Find previous (Shift+F3 or Shift+Enter)" Style="{StaticResource ToolbarButton}" Click="FindPrevious_Click"/>
                     <CheckBox x:Name="MatchCaseBox" Content="Match case" VerticalAlignment="Center" Margin="5,0,10,4"/>
+                    <CheckBox x:Name="WholeWordBox" Content="Whole word" VerticalAlignment="Center" Margin="0,0,10,4"/>
                     <Button Content="Close" Style="{StaticResource ToolbarButton}" Click="CloseFind_Click"/>
                     <TextBlock x:Name="SearchStatus" VerticalAlignment="Center" Foreground="{DynamicResource MutedForeground}" Margin="5,0,0,4"/>
                 </WrapPanel>
@@ -132,12 +157,17 @@
 
         <DockPanel Grid.Row="4" Margin="2,4,2,0">
             <TextBlock DockPanel.Dock="Right" x:Name="PositionLabel" Foreground="{DynamicResource MutedForeground}"/>
+            <TextBlock DockPanel.Dock="Right" x:Name="CharacterCountLabel" Foreground="{DynamicResource MutedForeground}" Margin="0,0,14,0"/>
             <TextBlock DockPanel.Dock="Right" x:Name="ZoomLabel" Foreground="{DynamicResource MutedForeground}" Margin="0,0,14,0"/>
             <TextBlock DockPanel.Dock="Right" x:Name="UpdateLabel" Visibility="Collapsed" Foreground="{DynamicResource ShellForeground}" TextDecorations="Underline"
                        FontWeight="SemiBold" Margin="0,0,14,0"/>
             <StackPanel Orientation="Horizontal">
-                <Ellipse Width="8" Height="8" Fill="{DynamicResource Selection}" Margin="0,0,8,0"/>
-                <TextBlock Text="UTF-8  /  PLAIN TEXT" Foreground="{DynamicResource MutedForeground}" FontSize="11" FontWeight="Bold"/>
+                <Ellipse Width="8" Height="8" Fill="{DynamicResource Selection}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                <Button x:Name="EncodingButton" Style="{StaticResource StatusButton}" Click="Encoding_Click"
+                        ToolTip="Encoding used when saving. Click to change." AutomationProperties.Name="Encoding"/>
+                <TextBlock Text="/" Foreground="{DynamicResource MutedForeground}" FontSize="11" Margin="4,0" VerticalAlignment="Center"/>
+                <Button x:Name="LineEndingButton" Style="{StaticResource StatusButton}" Click="LineEnding_Click"
+                        ToolTip="Line breaks used when saving. Click to change." AutomationProperties.Name="Line endings"/>
             </StackPanel>
         </DockPanel>
     </Grid>

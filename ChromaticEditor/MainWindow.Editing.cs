@@ -72,43 +72,74 @@ public partial class MainWindow
         else { FindBox.Focus(); FindBox.SelectAll(); }
     }
 
-    private void FindNext()
+    private bool MatchCase => MatchCaseBox.IsChecked == true;
+    private bool WholeWord => WholeWordBox.IsChecked == true;
+
+    /// <summary>F3 / Shift+F3: search again, or open the find bar when there is nothing to search for.</summary>
+    private void FindFromShortcut(bool forward)
+    {
+        if (FindBox.Text.Length == 0)
+        {
+            ShowFind(false);
+            return;
+        }
+        if (forward) FindNext(); else FindPrevious();
+    }
+
+    internal bool FindNext()
     {
         if (FindBox.Text.Length == 0)
         {
             SearchStatus.Text = "Enter text to find.";
-            return;
+            return false;
         }
         int start = Editor.SelectionStart + Editor.SelectionLength;
-        int index = TextSearch.FindNext(Editor.Text, FindBox.Text, start, MatchCaseBox.IsChecked == true);
+        return SelectMatch(TextSearch.FindNext(Editor.Text, FindBox.Text, start, MatchCase, WholeWord), wrapped: index => index < start);
+    }
+
+    internal bool FindPrevious()
+    {
+        if (FindBox.Text.Length == 0)
+        {
+            SearchStatus.Text = "Enter text to find.";
+            return false;
+        }
+        int end = Editor.SelectionStart;
+        return SelectMatch(TextSearch.FindPrevious(Editor.Text, FindBox.Text, end, MatchCase, WholeWord), wrapped: index => index >= end);
+    }
+
+    private bool SelectMatch(int index, Func<int, bool> wrapped)
+    {
         if (index < 0)
         {
             SearchStatus.Text = "No matches.";
-            return;
+            return false;
         }
         Editor.Select(index, FindBox.Text.Length);
         Editor.ScrollToLine(Editor.GetLineIndexFromCharacterIndex(index));
-        SearchStatus.Text = "";
+        SearchStatus.Text = wrapped(index) ? "Wrapped around." : "";
+        return true;
     }
 
     private void ReplaceOne()
     {
         string query = FindBox.Text;
-        var comparison = MatchCaseBox.IsChecked == true ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         if (query.Length == 0) { SearchStatus.Text = "Enter text to find."; return; }
-        if (!Editor.SelectedText.Equals(query, comparison))
+        if (Editor.SelectionLength != query.Length ||
+            !TextSearch.IsMatchAt(Editor.Text, query, Editor.SelectionStart, MatchCase, WholeWord))
         {
             FindNext();
             return;
         }
         Editor.SelectedText = ReplaceBox.Text;
+        Editor.Select(Editor.SelectionStart + Editor.SelectionLength, 0);
         FindNext();
     }
 
     private void ReplaceAll()
     {
         if (FindBox.Text.Length == 0) { SearchStatus.Text = "Enter text to find."; return; }
-        var (text, count) = TextSearch.ReplaceAll(Editor.Text, FindBox.Text, ReplaceBox.Text, MatchCaseBox.IsChecked == true);
+        var (text, count) = TextSearch.ReplaceAll(Editor.Text, FindBox.Text, ReplaceBox.Text, MatchCase, WholeWord);
         if (count > 0)
         {
             Editor.SelectAll();
@@ -140,10 +171,17 @@ public partial class MainWindow
 
     private void Find_Click(object sender, RoutedEventArgs e) => ShowFind(false);
     private void FindNext_Click(object sender, RoutedEventArgs e) => FindNext();
+    private void FindPrevious_Click(object sender, RoutedEventArgs e) => FindPrevious();
     private void Replace_Click(object sender, RoutedEventArgs e) => ReplaceOne();
     private void ReplaceAll_Click(object sender, RoutedEventArgs e) => ReplaceAll();
     private void CloseFind_Click(object sender, RoutedEventArgs e) { SearchPanel.Visibility = Visibility.Collapsed; Editor.Focus(); }
-    private void FindBox_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; FindNext(); } }
+    private void FindBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        // Enter finds the next match, Shift+Enter the previous one.
+        if (Keyboard.Modifiers == ModifierKeys.Shift) FindPrevious(); else FindNext();
+    }
     private void Wrap_Click(object sender, RoutedEventArgs e) => ToggleWrap();
     private void ZoomOut_Click(object sender, RoutedEventArgs e) => ChangeZoom(-1);
     private void ZoomIn_Click(object sender, RoutedEventArgs e) => ChangeZoom(1);

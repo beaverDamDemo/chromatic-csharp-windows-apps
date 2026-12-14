@@ -108,6 +108,7 @@ public partial class MainWindow : Window
                 UpdateEditStatus();
             };
         }
+        CreateHistories();
         bool wasLoading = loading;
         loading = true;
         try
@@ -180,10 +181,14 @@ public partial class MainWindow : Window
         UpdateFilterInputs();
         DeleteRowsButton.IsEnabled = DeleteRowsMenuItem.IsEnabled = false;
         ExportButton.IsEnabled = PrintButton.IsEnabled = CopyButton.IsEnabled =
-            SaveCopyButton.IsEnabled = sheet.Table.Columns.Count > 0;
+            SaveCopyButton.IsEnabled = SaveExcelButton.IsEnabled = FindButton.IsEnabled = sheet.Table.Columns.Count > 0;
+        InsertButton.IsEnabled = true;
+        SelectionStats.Visibility = Visibility.Collapsed;
+        ApplyColumnOrder(state);
         ApplyFreeze(state);
         UpdateSortView(sheet);
         UpdateEditStatus();
+        UpdateUndoButtons();
     }
 
     private SheetViewState GetSheetViewState(SheetData sheet)
@@ -267,6 +272,7 @@ public partial class MainWindow : Window
             return;
 
         e.Handled = true;
+        if (HeaderWasDragged) return; // the user dragged the column to a new place; that isn't a sort click
         if (!CommitGridEdits()) return;
         SheetViewState state = GetSheetViewState(sheet);
         int existing = state.SortCriteria.FindIndex(criterion => criterion.ColumnName == column.SortMemberPath);
@@ -436,10 +442,33 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control && OpenButton.IsEnabled)
+        ModifierKeys modifiers = Keyboard.Modifiers;
+        bool ctrl = modifiers == ModifierKeys.Control;
+        if (e.Key == Key.O && ctrl && OpenButton.IsEnabled)
         {
             e.Handled = true;
             Open_Click(sender, e);
+            return;
         }
+        if (displayedSheet is null) return;
+        // In a text box (a cell being edited, or the filter and find boxes) these keys keep their text meaning.
+        bool typing = Keyboard.FocusedElement is TextBox;
+        Action? action = e.Key switch
+        {
+            Key.F when ctrl => () => ShowFindPanel(replace: false),
+            Key.H when ctrl => () => ShowFindPanel(replace: true),
+            Key.F3 when modifiers == ModifierKeys.None => () => { if (TableFindText.Text.Length == 0) ShowFindPanel(false); else FindInTable(true); },
+            Key.F3 when modifiers == ModifierKeys.Shift => () => { if (TableFindText.Text.Length == 0) ShowFindPanel(false); else FindInTable(false); },
+            Key.Escape when FindPanel.IsVisible && FindPanel.IsKeyboardFocusWithin => CloseFindPanel,
+            Key.Z when ctrl && !typing => () => UndoOrRedo(undo: true),
+            Key.Y when ctrl && !typing => () => UndoOrRedo(undo: false),
+            Key.Z when modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && !typing => () => UndoOrRedo(undo: false),
+            Key.V when ctrl && !typing => PasteFromClipboard,
+            Key.D when ctrl && !typing => () => FillDown(),
+            _ => null
+        };
+        if (action is null) return;
+        e.Handled = true;
+        action();
     }
 }

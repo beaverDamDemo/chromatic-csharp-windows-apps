@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using System.IO;
+using System.Text;
 
 namespace ChromaticTables;
 
@@ -23,6 +24,47 @@ public static class TableViewData
         Func<DataRowView, bool>[] predicates = filters
             .Select(filter => filter.CreatePredicate(table, CultureInfo.CurrentCulture)).ToArray();
         return ordered.Where(row => predicates.All(predicate => predicate(row))).ToArray();
+    }
+
+    /// <summary>
+    /// Reads cells copied from Excel or another table: tab-separated, one row per line, with cells that contain
+    /// tabs, line breaks or quotes wrapped in quotes. A trailing line break doesn't add an empty row.
+    /// </summary>
+    public static List<string[]> ParseTabSeparated(string text)
+    {
+        var rows = new List<string[]>();
+        var row = new List<string>();
+        var cell = new StringBuilder();
+        bool quoted = false, cellStarted = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char ch = text[i];
+            if (quoted)
+            {
+                if (ch == '"' && i + 1 < text.Length && text[i + 1] == '"') { cell.Append('"'); i++; }
+                else if (ch == '"') quoted = false;
+                else cell.Append(ch);
+                continue;
+            }
+            if (ch == '"' && !cellStarted) { quoted = true; cellStarted = true; continue; }
+            if (ch == '\t') { row.Add(cell.ToString()); cell.Clear(); cellStarted = false; continue; }
+            if (ch is '\r' or '\n')
+            {
+                if (ch == '\r' && i + 1 < text.Length && text[i + 1] == '\n') i++;
+                row.Add(cell.ToString());
+                rows.Add([.. row]);
+                row.Clear(); cell.Clear(); cellStarted = false;
+                continue;
+            }
+            cell.Append(ch);
+            cellStarted = true;
+        }
+        if (cellStarted || cell.Length > 0 || row.Count > 0)
+        {
+            row.Add(cell.ToString());
+            rows.Add([.. row]);
+        }
+        return rows;
     }
 
     public static void WriteCsv(TextWriter writer, IReadOnlyList<string> columns,

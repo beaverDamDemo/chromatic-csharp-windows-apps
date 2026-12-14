@@ -36,8 +36,12 @@ public partial class MainWindow : Window
         LoadPreferences();
         LoadShortcuts(showSuccess: false);
         InitializeRecovery();
+        LoadRecentFiles();
         Editor.Focus();
         Loaded += RunStartupTasks;
+        // Files passed on the command line, e.g. from right-click > Open with, open after any recovery prompt.
+        string[] files = Environment.GetCommandLineArgs().Skip(1).Where(arg => !arg.StartsWith("--", StringComparison.Ordinal)).ToArray();
+        if (files.Length > 0) Loaded += (_, _) => Dispatcher.BeginInvoke(() => OpenFiles(files));
     }
 
     private void LoadInitialTheme()
@@ -112,6 +116,13 @@ public partial class MainWindow : Window
         int line = Editor.GetLineIndexFromCharacterIndex(index);
         int column = line < 0 ? 0 : index - Editor.GetCharacterIndexFromLineIndex(line);
         PositionLabel.Text = $"Ln {Math.Max(0, line) + 1}, Col {column + 1}";
+        int characters = TextFileCodec.CountCharacters(Editor.Text);
+        int selected = Editor.SelectionLength == 0 ? 0 : TextFileCodec.CountCharacters(Editor.SelectedText);
+        CharacterCountLabel.Text = selected > 0
+            ? $"{selected:N0} of {characters:N0} characters"
+            : $"{characters:N0} character{(characters == 1 ? "" : "s")}";
+        EncodingButton.Content = TextFileFormat.EncodingLabel(currentDocument.Format.Encoding);
+        LineEndingButton.Content = TextFileFormat.LineEndingLabel(currentDocument.Format.LineEnding);
     }
 
     private string GetDocumentName(EditorDocument document)
@@ -148,11 +159,21 @@ public partial class MainWindow : Window
     {
         var dialog = new FileBrowserDialog(this, saving: false, InitialDirectory(), "");
         if (dialog.ShowDialog() != true) return;
+        OpenFile(dialog.SelectedPath!);
+    }
+
+    internal void OpenFiles(IEnumerable<string> paths)
+    {
+        foreach (string path in paths) OpenFile(path);
+    }
+
+    /// <summary>Opens a file in a new tab, or switches to it if it is already open.</summary>
+    internal bool OpenFile(string selectedPath)
+    {
         try
         {
-            string selectedPath = dialog.SelectedPath!;
-            lastDirectory = Path.GetDirectoryName(selectedPath)!;
             string fullPath = Path.GetFullPath(selectedPath);
+            lastDirectory = Path.GetDirectoryName(fullPath)!;
             EditorDocument? existing = documents.FirstOrDefault(document =>
                 document.FilePath is not null &&
                 string.Equals(Path.GetFullPath(document.FilePath), fullPath, StringComparison.OrdinalIgnoreCase));
@@ -160,17 +181,32 @@ public partial class MainWindow : Window
             {
                 DocumentTabs.SelectedItem = existing.Tab;
                 Editor.Focus();
-                return;
+                return true;
             }
-            byte[] bytes = File.ReadAllBytes(selectedPath);
-            bool hasBom = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);
-            string text = StrictUtf8.GetString(bytes, hasBom ? 3 : 0, bytes.Length - (hasBom ? 3 : 0));
-            CreateDocument(text, selectedPath, hasBom);
+            (string text, TextFileFormat format) = TextFileCodec.Decode(File.ReadAllBytes(fullPath));
+            // Reuse the empty "Untitled" tab the editor starts with.
+            EditorDocument? blank = activeDocument is { FilePath: null, IsDirty: false, IsRecovered: false } &&
+                                    activeDocument.Editor.Text.Length == 0 ? activeDocument : null;
+            if (blank is not null)
+            {
+                SetDocumentText(text);
+                blank.FilePath = fullPath;
+                blank.SavedText = blank.Editor.Text;
+                blank.Format = blank.SavedFormat = format;
+                UpdateStatus();
+            }
+            else
+            {
+                CreateDocument(text, fullPath, format);
+            }
+            AddRecentFile(fullPath);
             Editor.Focus();
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException or ArgumentException or NotSupportedException or SecurityException)
         {
-            NoticeDialog.Show(this, $"Could not open this UTF-8 file:\n{ex.Message}", "Open failed");
+            NoticeDialog.Show(this, $"Could not open '{Path.GetFileName(selectedPath)}':\n{ex.Message}", "Open failed");
+            return false;
         }
     }
 
@@ -199,11 +235,20 @@ public partial class MainWindow : Window
             destination = dialog.SelectedPath!;
             lastDirectory = Path.GetDirectoryName(destination)!;
         }
+        if (TextFileCodec.FirstUnencodable(Editor.Text, document.Format.Encoding) is char bad)
+        {
+            NoticeDialog.Show(this,
+                $"The character '{bad}' can't be saved as {TextFileFormat.EncodingLabel(document.Format.Encoding)}. " +
+                "Choose UTF-8 in the status bar and save again.", "Save failed");
+            return false;
+        }
         try
         {
-            File.WriteAllText(destination, Editor.Text, new UTF8Encoding(document.IncludeBom, true));
+            File.WriteAllBytes(destination, TextFileCodec.Encode(Editor.Text, document.Format));
             document.FilePath = destination;
             document.SavedText = Editor.Text;
+            document.SavedFormat = document.Format;
+            AddRecentFile(destination);
             document.IsRecovered = false;
             document.RecoverySuggestedName = null;
             ClearRecovery(document);
@@ -277,6 +322,9 @@ public partial class MainWindow : Window
             case "workbench.action.zoomIn": ChangeZoom(1); break;
             case "workbench.action.zoomOut": ChangeZoom(-1); break;
             case "workbench.action.zoomReset": ResetZoom(); break;
+            case "workbench.action.gotoLine": GoToLine(); break;
+            case "editor.action.nextMatchFindAction": FindFromShortcut(forward: true); break;
+            case "editor.action.previousMatchFindAction": FindFromShortcut(forward: false); break;
         }
     }
 
@@ -307,7 +355,7 @@ public partial class MainWindow : Window
     private void ReloadShortcuts_Click(object sender, RoutedEventArgs e) => LoadShortcuts(showSuccess: true);
     private void ChangeTheme_Click(object sender, RoutedEventArgs e) => ChangeTheme();
 
-    private EditorDocument CreateDocument(string text = "", string? path = null, bool hasBom = false)
+    private EditorDocument CreateDocument(string text = "", string? path = null, TextFileFormat? format = null)
     {
         var editor = new TextBox
         {
@@ -325,7 +373,8 @@ public partial class MainWindow : Window
         {
             FilePath = path,
             SavedText = editor.Text,
-            IncludeBom = hasBom
+            Format = format ?? TextFileFormat.Default,
+            SavedFormat = format ?? TextFileFormat.Default
         };
         var header = new StackPanel { Orientation = Orientation.Horizontal };
         document.TabTitle = new TextBlock

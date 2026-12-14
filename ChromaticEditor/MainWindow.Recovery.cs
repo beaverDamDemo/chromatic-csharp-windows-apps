@@ -66,7 +66,7 @@ public partial class MainWindow
                     document.IsRecovered = true;
                     document.RecoverySuggestedName = name;
                     document.FilePath = null;
-                    document.IncludeBom = false;
+                    document.Format = document.SavedFormat = TextFileFormat.Default;
                     document.RecoveryPending = false;
                     restoredAny = true;
                     UpdateStatus();

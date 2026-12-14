@@ -21,7 +21,10 @@ public static class ShortcutConfig
         "editor.action.toggleWordWrap",
         "workbench.action.zoomIn",
         "workbench.action.zoomOut",
-        "workbench.action.zoomReset"
+        "workbench.action.zoomReset",
+        "workbench.action.gotoLine",
+        "editor.action.nextMatchFindAction",
+        "editor.action.previousMatchFindAction"
     ];
 
     public static Dictionary<Shortcut, string> Defaults() => new()
@@ -41,7 +44,10 @@ public static class ShortcutConfig
         [new(Key.Add, ModifierKeys.Control)] = "workbench.action.zoomIn",
         [new(Key.OemMinus, ModifierKeys.Control)] = "workbench.action.zoomOut",
         [new(Key.Subtract, ModifierKeys.Control)] = "workbench.action.zoomOut",
-        [new(Key.D0, ModifierKeys.Control)] = "workbench.action.zoomReset"
+        [new(Key.D0, ModifierKeys.Control)] = "workbench.action.zoomReset",
+        [new(Key.G, ModifierKeys.Control)] = "workbench.action.gotoLine",
+        [new(Key.F3, ModifierKeys.None)] = "editor.action.nextMatchFindAction",
+        [new(Key.F3, ModifierKeys.Shift)] = "editor.action.previousMatchFindAction"
     };
 
     public static Dictionary<Shortcut, string> Parse(string json)

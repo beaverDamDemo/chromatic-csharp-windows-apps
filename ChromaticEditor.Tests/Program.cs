@@ -61,6 +61,57 @@ Check(!editingBindings.ContainsKey(new Shortcut(Key.F, ModifierKeys.Control)), "
 Check(editingBindings[new Shortcut(Key.F, ModifierKeys.Control | ModifierKeys.Alt)] == "actions.find", "remap find shortcut");
 Check(editingBindings[new Shortcut(Key.OemPlus, ModifierKeys.Control)] == "workbench.action.zoomIn", "configure zoom shortcut");
 
+Check(TextSearch.FindNext("cat concat cat", "cat", 1, false, wholeWord: true) == 11, "whole word skips 'concat'");
+Check(TextSearch.FindPrevious("one two one", "one", 8, false) == 0, "find previous");
+Check(TextSearch.FindPrevious("one two one", "one", 2, false) == 8, "find previous wraps to the end");
+Check(TextSearch.FindPrevious("a_cat cat", "cat", 9, true, wholeWord: true) == 6, "find previous whole word");
+Check(TextSearch.ReplaceAll("cat concat", "cat", "dog", false, wholeWord: true) == ("dog concat", 1), "replace whole words only");
+Check(TextSearch.IsMatchAt("Cat", "cat", 0, false, false) && !TextSearch.IsMatchAt("Cat", "cat", 0, true, false), "match at position");
+Check(defaults[new Shortcut(Key.G, ModifierKeys.Control)] == "workbench.action.gotoLine", "go-to-line shortcut");
+Check(defaults[new Shortcut(Key.F3, ModifierKeys.None)] == "editor.action.nextMatchFindAction", "F3 shortcut");
+Check(defaults[new Shortcut(Key.F3, ModifierKeys.Shift)] == "editor.action.previousMatchFindAction", "Shift+F3 shortcut");
+
+var (lfText, lfFormat) = TextFileCodec.Decode(System.Text.Encoding.UTF8.GetBytes("a\nb\n"));
+Check(lfText == "a\r\nb\r\n" && lfFormat == new TextFileFormat(TextEncodingKind.Utf8, LineEnding.Lf), "LF file is detected and shown with CRLF");
+Check(System.Text.Encoding.UTF8.GetString(TextFileCodec.Encode(lfText, lfFormat)) == "a\nb\n", "LF file saves back as LF");
+var (_, bomFormat) = TextFileCodec.Decode([0xEF, 0xBB, 0xBF, (byte)'x']);
+Check(bomFormat.Encoding == TextEncodingKind.Utf8Bom, "UTF-8 BOM detected");
+byte[] utf16 = [0xFF, 0xFE, .. System.Text.Encoding.Unicode.GetBytes("Žaba\r\n")];
+var (utf16Text, utf16Format) = TextFileCodec.Decode(utf16);
+Check(utf16Text == "Žaba\r\n" && utf16Format.Encoding == TextEncodingKind.Utf16LittleEndian, "UTF-16 LE read");
+Check(TextFileCodec.Encode(utf16Text, utf16Format).SequenceEqual(utf16), "UTF-16 LE round trip");
+byte[] ansi = TextFileCodec.AnsiEncoding.GetBytes("caf\u00e9");
+var (ansiText, ansiFormat) = TextFileCodec.Decode(ansi);
+Check(ansiFormat.Encoding == TextEncodingKind.Ansi && ansiText == "caf\u00e9", "invalid UTF-8 opens as ANSI");
+Check(TextFileCodec.Encode(ansiText, ansiFormat).SequenceEqual(ansi), "ANSI round trip");
+Check(TextFileCodec.FirstUnencodable("ok \U0001F600", TextEncodingKind.Ansi) is not null, "emoji can't be saved as ANSI");
+Check(TextFileCodec.FirstUnencodable("ok \U0001F600", TextEncodingKind.Utf8) is null, "UTF-8 stores everything");
+Check(TextFileCodec.DetectLineEnding("a\rb\rc") == LineEnding.Cr && TextFileCodec.DetectLineEnding("abc") == LineEnding.CrLf,
+    "CR and no-line-break detection");
+Check(TextFileCodec.CountCharacters("ab\r\nc") == 4, "a line break counts as one character");
+
+string recentDirectory = Path.Combine(Path.GetTempPath(), "ChromaticEditorRecent-" + Guid.NewGuid().ToString("N"));
+try
+{
+    string recentPath = Path.Combine(recentDirectory, "recent.json");
+    var recent = new RecentFiles(recentPath);
+    recent.Load();
+    Check(recent.Paths.Count == 0, "recent files start empty");
+    for (int i = 0; i < RecentFiles.Limit + 3; i++) recent.Add(Path.Combine(recentDirectory, $"f{i}.txt"));
+    recent.Add(Path.Combine(recentDirectory, "F5.TXT"));
+    var reloaded = new RecentFiles(recentPath);
+    reloaded.Load();
+    Check(reloaded.Paths.Count == RecentFiles.Limit && reloaded.Paths[0].EndsWith("F5.TXT") &&
+          reloaded.Paths.Count(path => path.EndsWith("f5.txt", StringComparison.OrdinalIgnoreCase)) == 1,
+        "recent files are capped, newest first, without duplicates");
+    reloaded.Clear();
+    Check(reloaded.Paths.Count == 0, "recent files clear");
+}
+finally
+{
+    if (Directory.Exists(recentDirectory)) Directory.Delete(recentDirectory, recursive: true);
+}
+
 string directory = Path.Combine(Path.GetTempPath(), "ChromaticEditorTests-" + Guid.NewGuid().ToString("N"));
 string? snapshot = null;
 try
@@ -94,7 +145,7 @@ finally
     if (Directory.Exists(directory)) Directory.Delete(directory);
 }
 
-Console.WriteLine("Shortcut, theme, search, and recovery checks passed.");
+Console.WriteLine("Shortcut, theme, search, encoding, recent files and recovery checks passed.");
 
 static void Check(bool condition, string description)
 {

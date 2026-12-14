@@ -15,6 +15,8 @@ internal sealed class SheetViewState
     public bool FirstRowIsHeader { get; set; }
     public bool FreezeFirstColumn { get; set; }
     public List<TableFilter> Filters { get; set; } = [];
+    /// <summary>Column names in the order the user dragged them into; empty means the file's order.</summary>
+    public List<string> ColumnOrder { get; set; } = [];
 
     // Settings saved before multiple filters existed held a single "contains" filter. Load migrates it into Filters.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -49,7 +51,10 @@ internal static class ViewSettingsStore
             if (state is null || state.SortCriteria is null || state.HiddenColumns is null ||
                 state.ColumnWidths is null || state.Filters is null ||
                 state.Filters.Any(item => item is null || item.Value is null || !Enum.IsDefined(item.Operator) ||
-                    item.ColumnName is { Length: 0 }) ||
+                    item.ColumnName is { Length: 0 } ||
+                    (item.Operator == FilterOperator.IsOneOf && (item.ColumnName is null || item.Values is null ||
+                        item.Values.Any(value => value is null)))) ||
+                state.ColumnOrder is null || state.ColumnOrder.Any(string.IsNullOrEmpty) ||
                 state.SortCriteria.Any(item => item is null || string.IsNullOrEmpty(item.ColumnName) ||
                     item.Direction is not (ListSortDirection.Ascending or ListSortDirection.Descending)) ||
                 state.ColumnWidths.Any(item => string.IsNullOrEmpty(item.Key) ||

@@ -14,7 +14,9 @@ public enum FilterOperator
     LessThan,
     LessOrEqual,
     IsEmpty,
-    IsNotEmpty
+    IsNotEmpty,
+    /// <summary>The cell is one of <see cref="TableFilter.Values"/>, like Excel's checkbox list.</summary>
+    IsOneOf
 }
 
 /// <summary>
@@ -22,8 +24,20 @@ public enum FilterOperator
 /// any cell matches, and for the negated operators (does not contain, not equal, is empty) when no cell
 /// matches the positive form. All active filters must match (AND).
 /// </summary>
-public sealed record TableFilter(string? ColumnName, FilterOperator Operator, string Value = "")
+public sealed record TableFilter(string? ColumnName, FilterOperator Operator, string Value = "",
+    IReadOnlyList<string>? Values = null)
 {
+    /// <summary>A filter that keeps rows whose cell in <paramref name="columnName"/> is one of the values ("" is empty).</summary>
+    public static TableFilter OneOf(string columnName, IEnumerable<string> values) =>
+        new(columnName, FilterOperator.IsOneOf, "", values.Distinct(StringComparer.Ordinal).ToArray());
+
+    /// <summary>The text a value list compares: whitespace-only cells count as empty.</summary>
+    public static string CellKey(object? value, CultureInfo culture)
+    {
+        string text = Convert.ToString(value, culture) ?? "";
+        return string.IsNullOrWhiteSpace(text) ? "" : text;
+    }
+
     private const NumberStyles NumberStyle =
         NumberStyles.Number | NumberStyles.AllowExponent | NumberStyles.AllowCurrencySymbol;
 
@@ -41,7 +55,8 @@ public sealed record TableFilter(string? ColumnName, FilterOperator Operator, st
         (FilterOperator.IsNotEmpty, "is not empty")
     ];
 
-    public static bool NeedsValue(FilterOperator op) => op is not (FilterOperator.IsEmpty or FilterOperator.IsNotEmpty);
+    public static bool NeedsValue(FilterOperator op) =>
+        op is not (FilterOperator.IsEmpty or FilterOperator.IsNotEmpty or FilterOperator.IsOneOf);
 
     public string Describe(string columnLabel) => Operator switch
     {
@@ -55,6 +70,8 @@ public sealed record TableFilter(string? ColumnName, FilterOperator Operator, st
         FilterOperator.LessOrEqual => $"{columnLabel} ≤ {Value}",
         FilterOperator.IsEmpty => $"{columnLabel} is empty",
         FilterOperator.IsNotEmpty => $"{columnLabel} is not empty",
+        FilterOperator.IsOneOf when Values is [string only] => only.Length == 0 ? $"{columnLabel} is empty" : $"{columnLabel} = {only}",
+        FilterOperator.IsOneOf => $"{columnLabel}: {Values?.Count ?? 0:N0} chosen values",
         _ => columnLabel
     };
 
@@ -67,6 +84,11 @@ public sealed record TableFilter(string? ColumnName, FilterOperator Operator, st
             ? table.Columns.Cast<DataColumn>().Select(column => column.ColumnName).ToArray()
             : [ColumnName];
 
+        if (Operator == FilterOperator.IsOneOf)
+        {
+            var allowed = new HashSet<string>(Values ?? [], StringComparer.Ordinal);
+            return row => columns.Any(column => allowed.Contains(CellKey(row[column], culture)));
+        }
         bool negate = Operator is FilterOperator.NotContains or FilterOperator.NotEqualTo or FilterOperator.IsEmpty;
         Func<string, bool> test = Operator switch
         {

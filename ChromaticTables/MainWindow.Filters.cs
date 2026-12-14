@@ -148,9 +148,17 @@ public partial class MainWindow
         string columnName = column.SortMemberPath;
         var menu = new ContextMenu { PlacementTarget = header, Placement = PlacementMode.MousePoint };
 
+        menu.Items.Add(MenuItemFor("Filter by values...", () => ShowValueFilter(sheet, columnName)));
+        menu.Items.Add(new Separator());
         menu.Items.Add(MenuItemFor("Hide this column", () => SetColumnHidden(sheet, columnName, true)));
         if (GetSheetViewState(sheet).HiddenColumns.Count > 0)
             menu.Items.Add(MenuItemFor("Show all columns", () => ShowAllColumns(sheet)));
+        menu.Items.Add(MenuItemFor("Auto-fit width", () => AutoFitColumn(column)));
+        menu.Items.Add(MenuItemFor("Auto-fit all columns", () =>
+        {
+            foreach (DataGridColumn each in TableGrid.Columns.Where(item => item.Visibility == Visibility.Visible))
+                AutoFitColumn(each);
+        }));
         menu.Items.Add(new Separator());
         menu.Items.Add(MenuItemFor("Show only rows where this is empty",
             () => AddFilter(new TableFilter(columnName, FilterOperator.IsEmpty))));
@@ -180,6 +188,7 @@ public partial class MainWindow
     {
         bool any = TableGrid.SelectedCells.Count > 0;
         DeleteRowsButton.IsEnabled = DeleteRowsMenuItem.IsEnabled = any;
+        UpdateSelectionStats();
     }
 
     private void TableGrid_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -208,21 +217,14 @@ public partial class MainWindow
         }
         string what = rows.Length == 1 ? "this row" : $"these {rows.Length:N0} rows";
         if (confirm && MessageBox.Show(this,
-                $"Delete {what} from the sheet?\n\nThe original file is not changed. Use Save sheet copy to keep the result.",
+                $"Delete {what} from the sheet?\n\nYou can undo this with Ctrl+Z. The original file is not changed.",
                 "Delete rows", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return false;
 
         TableGrid.UnselectAllCells();
         TableGrid.ItemsSource = null; // the grid must not render rows while they are being removed
-        foreach (DataRow row in rows)
-            sheet.Table.Rows.Remove(row);
-        SheetViewState state = GetSheetViewState(sheet);
-        if (sheet.Table.Rows.Count == 0) state.FirstRowIsHeader = false;
-        HeaderCheck.IsEnabled = sheet.Table.Rows.Count > 0;
-        HeaderCheck.IsChecked = state.FirstRowIsHeader;
-        editedSheets.Add(sheet);
-        UpdateSortView(sheet);
-        UpdateEditStatus();
+        histories[sheet].DeleteRows(rows); // Ctrl+Z brings them back
+        RefreshAfterDataChange(sheet, columnsChanged: false);
         return true;
     }
 }

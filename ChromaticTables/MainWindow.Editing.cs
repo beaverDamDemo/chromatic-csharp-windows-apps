@@ -96,7 +96,18 @@ public partial class MainWindow
     }
 
     private bool WriteCsvCopy(string path, IReadOnlyList<string> columns, IEnumerable<DataRowView> rows,
-        DataRow? header, bool requireNew = false)
+        DataRow? header, bool requireNew = false) =>
+        WriteNewFile(path, stream =>
+        {
+            using var writer = new StreamWriter(stream, new UTF8Encoding(true), leaveOpen: true);
+            TableViewData.WriteCsv(writer, columns, rows, header);
+        }, requireNew);
+
+    /// <summary>
+    /// Writes to a temporary file next to <paramref name="path"/> and then moves it into place, so a failed save
+    /// never leaves a half-written file. The opened source file can never be the destination.
+    /// </summary>
+    private bool WriteNewFile(string path, Action<Stream> write, bool requireNew)
     {
         string? temporary = null;
         try
@@ -107,16 +118,15 @@ public partial class MainWindow
                 throw new IOException("Choose a different file; the opened source cannot be overwritten.");
             temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".chromatic-{Guid.NewGuid():N}.tmp");
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            using (var writer = new StreamWriter(stream, new UTF8Encoding(true)))
-                TableViewData.WriteCsv(writer, columns, rows, header);
+                write(stream);
             File.Move(temporary, destination, overwrite: !requireNew);
             temporary = null;
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or
-                                   NotSupportedException or SecurityException)
+                                   NotSupportedException or SecurityException or InvalidOperationException)
         {
-            new ErrorDialog(this, $"Could not save the CSV copy:\n{ex.Message}").ShowDialog();
+            new ErrorDialog(this, $"Could not save the file:\n{ex.Message}").ShowDialog();
             return false;
         }
         finally
@@ -126,7 +136,7 @@ public partial class MainWindow
                 try { File.Delete(temporary); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
                 {
-                    new ErrorDialog(this, $"Could not remove temporary export file '{temporary}':\n{ex.Message}").ShowDialog();
+                    new ErrorDialog(this, $"Could not remove temporary file '{temporary}':\n{ex.Message}").ShowDialog();
                 }
             }
         }
@@ -204,6 +214,7 @@ public partial class MainWindow
             .Where(item => columns.Contains(item.ColumnName))
             .DistinctBy(item => item.ColumnName).ToList();
         changed |= previousSortCount != state.SortCriteria.Count;
+        changed |= state.ColumnOrder.RemoveAll(column => !columns.Contains(column)) > 0;
         changed |= state.Filters.RemoveAll(filter =>
             filter.ColumnName is not null && !columns.Contains(filter.ColumnName)) > 0;
         if (sheet.Table.Rows.Count == 0 && state.FirstRowIsHeader)

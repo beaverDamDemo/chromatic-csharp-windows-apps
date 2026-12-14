@@ -51,7 +51,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="6"/>
-            <Setter Property="Padding" Value="8,5,4,5"/>
+            <Setter Property="Padding" Value="8,4,4,4"/>
             <Setter Property="Margin" Value="0,0,6,5"/>
         </Style>
         <Style x:Key="GroupLabel" TargetType="TextBlock">
@@ -107,7 +107,7 @@
             </Style.Triggers>
         </Style>
     </Window.Resources>
-    <Grid x:Name="Workspace" Margin="12" Background="{DynamicResource ShellBackground}">
+    <Grid x:Name="Workspace" Margin="12" Background="{DynamicResource ShellBackground}" SizeChanged="Workspace_SizeChanged">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -116,7 +116,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <DockPanel Margin="2,0,2,9">
+        <DockPanel x:Name="TitleBar" Margin="2,0,2,9">
             <TextBlock DockPanel.Dock="Right" Text="CSV  /  XLSX  /  ODS" Foreground="{DynamicResource MutedForeground}"
                        FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center"/>
             <StackPanel Orientation="Horizontal">
@@ -138,6 +138,11 @@
                             AutomationProperties.Name="Save sheet copy" Style="{StaticResource ToolbarButton}" IsEnabled="False" Click="SaveCopy_Click">
                         <Path Style="{StaticResource ToolbarIcon}" Data="M 2,1 L 14,1 17,4 17,17 2,17 Z M 5,1 L 5,6 13,6 13,1 M 5,17 L 5,10 14,10 14,17"/>
                     </Button>
+                    <Button x:Name="SaveExcelButton" ToolTip="Save all sheets, with your edits, as a new Excel workbook (.xlsx)"
+                            AutomationProperties.Name="Save as Excel workbook" Style="{StaticResource ToolbarButton}"
+                            IsEnabled="False" Click="SaveExcel_Click">
+                        <Path Style="{StaticResource ToolbarIcon}" Data="M 2,1 L 12,1 16,5 16,17 2,17 Z M 12,1 L 12,5 16,5 M 5,8 L 11,14 M 11,8 L 5,14"/>
+                    </Button>
                     <Button x:Name="ExportButton" ToolTip="Export the visible view as CSV"
                             AutomationProperties.Name="Export view as CSV"
                             Style="{StaticResource ToolbarButton}" IsEnabled="False" Click="Export_Click">
@@ -157,10 +162,32 @@
                             IsEnabled="False" Click="Copy_Click">
                         <Path Style="{StaticResource ToolbarIcon}" Data="M 6,5 L 16,5 16,17 6,17 Z M 12,5 L 12,1 2,1 2,13 6,13"/>
                     </Button>
+                    <Button x:Name="InsertButton" ToolTip="Insert a row or add a column"
+                            AutomationProperties.Name="Insert row or column" Style="{StaticResource ToolbarButton}"
+                            IsEnabled="False" Click="Insert_Click">
+                        <Path Style="{StaticResource ToolbarIcon}" Data="M 1,2 L 17,2 17,16 1,16 Z M 9,6 L 9,12 M 6,9 L 12,9"/>
+                    </Button>
                     <Button x:Name="DeleteRowsButton" ToolTip="Delete the selected rows (Delete key)"
                             AutomationProperties.Name="Delete selected rows" Style="{StaticResource ToolbarButton}"
                             IsEnabled="False" Click="DeleteRows_Click">
                         <Path Style="{StaticResource ToolbarIcon}" Data="M 1,4 L 17,4 M 6,4 L 6,1 12,1 12,4 M 3,4 L 4,17 14,17 15,4 M 7,8 L 7,14 M 11,8 L 11,14"/>
+                    </Button>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource ToolbarGroup}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="EDIT" Style="{StaticResource GroupLabel}"/>
+                    <Button x:Name="UndoButton" ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo"
+                            Style="{StaticResource ToolbarButton}" IsEnabled="False" Click="Undo_Click">
+                        <Path Style="{StaticResource ToolbarIcon}" Data="M 6,3 L 2,7 6,11 M 2,7 L 12,7 C 15,7 17,9 17,12 C 17,15 15,17 12,17 L 8,17"/>
+                    </Button>
+                    <Button x:Name="RedoButton" ToolTip="Redo (Ctrl+Y)" AutomationProperties.Name="Redo"
+                            Style="{StaticResource ToolbarButton}" IsEnabled="False" Click="Redo_Click">
+                        <Path Style="{StaticResource ToolbarIcon}" Data="M 12,3 L 16,7 12,11 M 16,7 L 6,7 C 3,7 1,9 1,12 C 1,15 3,17 6,17 L 10,17"/>
+                    </Button>
+                    <Button x:Name="FindButton" ToolTip="Find and replace (Ctrl+F, Ctrl+H)" AutomationProperties.Name="Find and replace"
+                            Style="{StaticResource ToolbarButton}" IsEnabled="False" Click="Find_Click">
+                        <Path Style="{StaticResource ToolbarIcon}" Data="M 1.5,7.5 A 6,6 0 1 1 13.5,7.5 A 6,6 0 1 1 1.5,7.5 Z M 12,12 L 17,17"/>
                     </Button>
                 </StackPanel>
             </Border>
@@ -262,6 +289,27 @@
                             ToolTip="Remove every filter" AutomationProperties.Name="Clear all filters"
                             IsEnabled="False" Click="ClearFilter_Click"/>
                 </WrapPanel>
+                <WrapPanel x:Name="FindPanel" Visibility="Collapsed" Margin="0,3,0,0">
+                    <TextBlock Text="Find" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,4"/>
+                    <TextBox x:Name="TableFindText" Width="140" Margin="0,0,6,4" Padding="6,4"
+                             AutomationProperties.Name="Find in table" KeyDown="TableFindText_KeyDown"/>
+                    <TextBlock Text="Replace with" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                    <TextBox x:Name="TableReplaceText" Width="120" Margin="0,0,6,4" Padding="6,4"
+                             AutomationProperties.Name="Replace with"/>
+                    <CheckBox x:Name="FindMatchCase" Content="Match case" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                    <CheckBox x:Name="FindWholeCell" Content="Whole cell" VerticalAlignment="Center" Margin="0,0,8,4"
+                              ToolTip="Only cells whose entire content matches"/>
+                    <Button Content="Next" ToolTip="Find next (Enter or F3)" Style="{StaticResource ToolbarButton}"
+                            Padding="8,2" Margin="0,0,4,4" Click="FindNext_Click"/>
+                    <Button Content="Previous" ToolTip="Find previous (Shift+Enter or Shift+F3)" Style="{StaticResource ToolbarButton}"
+                            Padding="8,2" Margin="0,0,4,4" Click="FindPrevious_Click"/>
+                    <Button Content="Replace" Style="{StaticResource ToolbarButton}" Padding="8,2" Margin="0,0,4,4" Click="Replace_Click"/>
+                    <Button Content="Replace all" ToolTip="Replace in every visible cell" Style="{StaticResource ToolbarButton}"
+                            Padding="8,2" Margin="0,0,4,4" Click="ReplaceAll_Click"/>
+                    <Button Content="×" ToolTip="Close (Esc)" AutomationProperties.Name="Close find" Style="{StaticResource ToolbarButton}"
+                            Padding="8,2" Margin="0,0,8,4" Click="CloseFind_Click"/>
+                    <TextBlock x:Name="FindStatus" VerticalAlignment="Center" Foreground="{DynamicResource MutedForeground}" Margin="0,0,0,4"/>
+                </WrapPanel>
             </StackPanel>
         </Border>
 
@@ -270,7 +318,9 @@
                 <DataGrid x:Name="TableGrid" AutoGenerateColumns="False" IsReadOnly="False"
                           AutomationProperties.Name="Table contents"
                           CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
-                          CanUserReorderColumns="False" CanUserResizeColumns="True"
+                          CanUserReorderColumns="True" CanUserResizeColumns="True"
+                          ColumnReordered="TableGrid_ColumnReordered" ColumnHeaderDragStarted="TableGrid_ColumnHeaderDragStarted"
+                          ColumnHeaderDragCompleted="TableGrid_ColumnHeaderDragCompleted"
                           SelectionUnit="CellOrRowHeader" ClipboardCopyMode="ExcludeHeader" HeadersVisibility="All"
                           GridLinesVisibility="All" BorderThickness="0" Background="#FFFFFF"
                           RowBackground="#FFFFFF" AlternatingRowBackground="#FCFAF3"
@@ -282,7 +332,12 @@
                           SelectedCellsChanged="TableGrid_SelectedCellsChanged">
                     <DataGrid.ContextMenu>
                         <ContextMenu>
-                            <MenuItem Header="Copy" Click="Copy_Click"/>
+                            <MenuItem Header="Copy" InputGestureText="Ctrl+C" Click="Copy_Click"/>
+                            <MenuItem Header="Paste" InputGestureText="Ctrl+V" Click="Paste_Click"/>
+                            <MenuItem Header="Fill down" InputGestureText="Ctrl+D" Click="FillDown_Click"/>
+                            <Separator/>
+                            <MenuItem Header="Insert row above" Click="InsertRowAbove_Click"/>
+                            <MenuItem Header="Insert row below" Click="InsertRowBelow_Click"/>
                             <MenuItem x:Name="DeleteRowsMenuItem" Header="Delete selected rows" InputGestureText="Delete" Click="DeleteRows_Click"/>
                         </ContextMenu>
                     </DataGrid.ContextMenu>
@@ -295,6 +350,8 @@
 
         <DockPanel Grid.Row="4" Margin="2,8,2,0">
             <TextBlock x:Name="EditStatus" DockPanel.Dock="Right" Text="EDITABLE COPY" Foreground="#7C3A78" FontWeight="Bold" FontSize="11"/>
+            <TextBlock x:Name="SelectionStats" DockPanel.Dock="Right" Visibility="Collapsed" Foreground="{DynamicResource ShellForeground}"
+                       FontWeight="SemiBold" Margin="0,0,14,0" ToolTip="Totals of the selected cells"/>
             <TextBlock x:Name="UpdateLabel" DockPanel.Dock="Right" Visibility="Collapsed" Foreground="{DynamicResource ShellForeground}" TextDecorations="Underline"
                        FontWeight="SemiBold" Margin="0,0,14,0"/>
             <TextBlock x:Name="StatusText" Text="No file open" Foreground="{DynamicResource MutedForeground}" TextTrimming="CharacterEllipsis"/>
