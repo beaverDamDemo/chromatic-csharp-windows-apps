@@ -176,8 +176,9 @@ public partial class MainWindow : Window
             FilterColumn.Items.Add(new ComboBoxItem { Content = ColumnMenuLabel(sheet.Table, column.ColumnName), Tag = column.ColumnName });
         FilterColumn.SelectedItem = FilterColumn.Items.Cast<ComboBoxItem>()
             .FirstOrDefault(item => Equals(item.Tag, state.FilterColumn)) ?? FilterColumn.Items[0];
-        FilterText.Text = state.Filter;
-        FilterColumn.IsEnabled = FilterText.IsEnabled = FilterButton.IsEnabled = sheet.Table.Columns.Count > 0;
+        FillFilterOperators();
+        UpdateFilterInputs();
+        DeleteRowsButton.IsEnabled = DeleteRowsMenuItem.IsEnabled = false;
         ExportButton.IsEnabled = PrintButton.IsEnabled = CopyButton.IsEnabled =
             SaveCopyButton.IsEnabled = sheet.Table.Columns.Count > 0;
         ApplyFreeze(state);
@@ -217,14 +218,9 @@ public partial class MainWindow : Window
             : "Sort: " + string.Join(" > ", state.SortCriteria.Select((criterion, index) =>
                 $"{criterion.ColumnName} {(criterion.Direction == ListSortDirection.Ascending ? "ascending" : "descending")} ({index + 1})"));
         SortDescription.Visibility = state.SortCriteria.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        currentRows = TableViewData.GetRows(sheet.Table, state.SortCriteria, state.FirstRowIsHeader,
-            state.FilterColumn, state.Filter);
+        currentRows = TableViewData.GetRows(sheet.Table, state.SortCriteria, state.FirstRowIsHeader, state.Filters);
         TableGrid.ItemsSource = currentRows;
-        ClearFilterButton.IsEnabled = state.Filter.Length > 0;
-        ActiveFilterChip.Visibility = state.Filter.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        string filterLabel = $"{state.FilterColumn ?? "All columns"}: {state.Filter}";
-        ActiveFilterText.Text = filterLabel.Replace('\r', ' ').Replace('\n', ' ');
-        ActiveFilterText.ToolTip = filterLabel;
+        UpdateFilterChips(sheet, state);
         string warning = sheet.FormattingIncomplete ? "  |  Some number formats are not supported." : "";
         StatusText.Text = $"{Path.GetFileName(filePath)}  |  {currentRows.Count:N0} of " +
             $"{sheet.Table.Rows.Count - (state.FirstRowIsHeader && sheet.Table.Rows.Count > 0 ? 1 : 0):N0} rows  |  " +
@@ -254,8 +250,8 @@ public partial class MainWindow : Window
         }
         else if (currentRows.Count == 0)
         {
-            EmptyMessage.Text = GetSheetViewState(sheet).Filter.Length > 0
-                ? "No rows match the filter." : "This sheet has no data rows.";
+            EmptyMessage.Text = GetSheetViewState(sheet).Filters.Count > 0
+                ? "No rows match the filters." : "This sheet has no data rows.";
             EmptyMessage.Visibility = Visibility.Visible;
         }
         else
@@ -301,14 +297,7 @@ public partial class MainWindow : Window
             MaxHeight = 480
         };
         var showAll = new MenuItem { Header = "Show all columns" };
-        showAll.Click += (_, _) =>
-        {
-            state.HiddenColumns.Clear();
-            foreach (DataGridColumn column in TableGrid.Columns)
-                column.Visibility = Visibility.Visible;
-            ApplyFreeze(state);
-            UpdateEmptyMessage(sheet);
-        };
+        showAll.Click += (_, _) => ShowAllColumns(sheet);
         menu.Items.Add(showAll);
         menu.Items.Add(new Separator());
         foreach (DataGridColumn column in TableGrid.Columns)
@@ -342,14 +331,28 @@ public partial class MainWindow : Window
         if (sender is not MenuItem { Tag: string columnName } item ||
             SheetChoice.SelectedItem is not SheetData sheet)
             return;
+        SetColumnHidden(sheet, columnName, !item.IsChecked);
+    }
 
+    internal void SetColumnHidden(SheetData sheet, string columnName, bool hidden)
+    {
         SheetViewState state = GetSheetViewState(sheet);
-        if (item.IsChecked) state.HiddenColumns.Remove(columnName);
-        else state.HiddenColumns.Add(columnName);
+        if (hidden) state.HiddenColumns.Add(columnName);
+        else state.HiddenColumns.Remove(columnName);
         DataGridColumn? column = TableGrid.Columns.FirstOrDefault(candidate =>
             candidate.SortMemberPath == columnName);
         if (column is not null)
-            column.Visibility = item.IsChecked ? Visibility.Visible : Visibility.Collapsed;
+            column.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
+        ApplyFreeze(state);
+        UpdateEmptyMessage(sheet);
+    }
+
+    private void ShowAllColumns(SheetData sheet)
+    {
+        SheetViewState state = GetSheetViewState(sheet);
+        state.HiddenColumns.Clear();
+        foreach (DataGridColumn column in TableGrid.Columns)
+            column.Visibility = Visibility.Visible;
         ApplyFreeze(state);
         UpdateEmptyMessage(sheet);
     }
@@ -360,31 +363,6 @@ public partial class MainWindow : Window
         if (!CommitGridEdits()) return;
         GetSheetViewState(sheet).FirstRowIsHeader = HeaderCheck.IsChecked == true;
         UpdateSortView(sheet);
-    }
-
-    private void Filter_Click(object sender, RoutedEventArgs e) => ApplyFilter();
-
-    private void FilterText_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter) return;
-        e.Handled = true;
-        ApplyFilter();
-    }
-
-    private void ApplyFilter()
-    {
-        if (SheetChoice.SelectedItem is not SheetData sheet) return;
-        if (!CommitGridEdits()) return;
-        SheetViewState state = GetSheetViewState(sheet);
-        state.Filter = FilterText.Text;
-        state.FilterColumn = (FilterColumn.SelectedItem as ComboBoxItem)?.Tag as string;
-        UpdateSortView(sheet);
-    }
-
-    private void ClearFilter_Click(object sender, RoutedEventArgs e)
-    {
-        FilterText.Clear();
-        ApplyFilter();
     }
 
     private void Copy_Click(object sender, RoutedEventArgs e)

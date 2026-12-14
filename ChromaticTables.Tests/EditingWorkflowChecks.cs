@@ -27,6 +27,7 @@ internal static class EditingWorkflowChecks
                 {
                     FirstRowIsHeader = true,
                     FreezeFirstColumn = true,
+                    // The single-filter format saved by older versions; loading migrates it.
                     FilterColumn = "A",
                     Filter = "alice",
                     HiddenColumns = ["A"],
@@ -74,7 +75,7 @@ internal static class EditingWorkflowChecks
             var restoredGrid = (DataGrid)reopened.FindName("TableGrid");
             if (restoredGrid.Items.Count != 1 || restoredGrid.Columns[0].Visibility != Visibility.Collapsed ||
                 restoredGrid.FrozenColumnCount != 2 || restoredGrid.Columns[1].Width.Value != 310 ||
-                ((TextBox)reopened.FindName("FilterText")).Text != "alice")
+                ((WrapPanel)reopened.FindName("ActiveFilterChips")).Children.OfType<Border>().Count() != 1)
                 throw new Exception("View settings did not survive reopening.");
             reopened.Close();
             VerifySpreadsheetCopy(directory, settings, "sample.xlsx");

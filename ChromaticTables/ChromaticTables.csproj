@@ -8,7 +8,15 @@
     <UseWPF>true</UseWPF>
     <StartupObject>ChromaticTables.Program</StartupObject>
     <Version>1.0.0</Version>
+    <ApplicationIcon>Assets\ChromaticTables.ico</ApplicationIcon>
+    <!-- Windows shows the title in the "Open with" menu. -->
+    <AssemblyTitle>Chromatic Tables</AssemblyTitle>
+    <Product>Chromatic Tables</Product>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\ChromaticTables.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <Compile Include="..\ChromaticEditor\Themes.cs" Link="Themes.cs" />
@@ -19,6 +27,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\AppUpdater.cs" Link="AppUpdater.cs" />
+    <Compile Include="..\Shared\FileAssociations.cs" Link="FileAssociations.cs" />
     <Compile Include="..\Shared\ShortcutSetup.cs" Link="ShortcutSetup.cs" />
     <Compile Include="..\Shared\ThemedDialog.cs" Link="ThemedDialog.cs" />
     <Compile Include="..\Shared\UpdateController.cs" Link="UpdateController.cs" />

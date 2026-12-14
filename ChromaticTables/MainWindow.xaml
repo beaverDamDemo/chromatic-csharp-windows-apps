@@ -1,7 +1,7 @@
 <Window x:Class="ChromaticTables.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Chromatic Tables" Height="740" Width="1100" MinWidth="650" MinHeight="450"
+        Title="Chromatic Tables" Height="740" Width="1100" MinWidth="650" MinHeight="450" Icon="Assets\ChromaticTables.ico"
         Background="{DynamicResource ShellBackground}" Foreground="{DynamicResource ShellForeground}" FontFamily="Segoe UI"
         PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing">
     <Window.Resources>
@@ -27,6 +27,13 @@
         <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
             <Setter Property="Background" Value="{DynamicResource Accent}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorder}"/>
+        </Style>
+        <Style x:Key="QuickFilterButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
+            <Setter Property="Padding" Value="8,2"/>
+            <Setter Property="Margin" Value="0,0,4,4"/>
+            <Setter Property="MinWidth" Value="34"/>
+            <Setter Property="IsEnabled" Value="False"/>
+            <EventSetter Event="Click" Handler="QuickFilter_Click"/>
         </Style>
         <Style x:Key="ToolbarIcon" TargetType="Path">
             <Setter Property="Width" Value="17"/>
@@ -62,8 +69,9 @@
             <Setter Property="BorderBrush" Value="#5C5372"/>
             <Setter Property="BorderThickness" Value="0,0,1,1"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="ToolTip" Value="Click to sort. The most recently clicked column sorts first."/>
+            <Setter Property="ToolTip" Value="Click to sort. The most recently clicked column sorts first. Right-click to hide or filter this column."/>
             <EventSetter Event="Click" Handler="TableGrid_ColumnHeader_Click"/>
+            <EventSetter Event="MouseRightButtonUp" Handler="TableGrid_ColumnHeader_RightClick"/>
             <Style.Triggers>
                 <Trigger Property="SortDirection" Value="Ascending">
                     <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
@@ -139,8 +147,8 @@
             </Border>
             <Border Style="{StaticResource ToolbarGroup}">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="VIEW" Style="{StaticResource GroupLabel}"/>
-                    <Button x:Name="ColumnsButton" ToolTip="Choose visible columns" Style="{StaticResource ToolbarButton}"
+                    <TextBlock Text="TABLE" Style="{StaticResource GroupLabel}"/>
+                    <Button x:Name="ColumnsButton" ToolTip="Show or hide columns (you can also right-click a column header)" Style="{StaticResource ToolbarButton}"
                             IsEnabled="False" Click="Columns_Click" AutomationProperties.Name="Choose visible columns">
                         <Path Style="{StaticResource ToolbarIcon}" Data="M 1,2 L 17,2 17,16 1,16 Z M 6,2 L 6,16 M 12,2 L 12,16"/>
                     </Button>
@@ -148,6 +156,11 @@
                             AutomationProperties.Name="Copy cells" Style="{StaticResource ToolbarButton}"
                             IsEnabled="False" Click="Copy_Click">
                         <Path Style="{StaticResource ToolbarIcon}" Data="M 6,5 L 16,5 16,17 6,17 Z M 12,5 L 12,1 2,1 2,13 6,13"/>
+                    </Button>
+                    <Button x:Name="DeleteRowsButton" ToolTip="Delete the selected rows (Delete key)"
+                            AutomationProperties.Name="Delete selected rows" Style="{StaticResource ToolbarButton}"
+                            IsEnabled="False" Click="DeleteRows_Click">
+                        <Path Style="{StaticResource ToolbarIcon}" Data="M 1,4 L 17,4 M 6,4 L 6,1 12,1 12,4 M 3,4 L 4,17 14,17 15,4 M 7,8 L 7,14 M 11,8 L 11,14"/>
                     </Button>
                 </StackPanel>
             </Border>
@@ -163,7 +176,7 @@
             </Border>
             <Border Style="{StaticResource ToolbarGroup}">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="THEME" Style="{StaticResource GroupLabel}"/>
+                    <TextBlock Text="APP" Style="{StaticResource GroupLabel}"/>
                     <Button x:Name="ThemeButton" AutomationProperties.Name="Change theme"
                             Style="{StaticResource PrimaryButton}" Click="ChangeTheme_Click">
                         <Canvas Width="18" Height="18" IsHitTestVisible="False">
@@ -174,11 +187,6 @@
                             <Ellipse Canvas.Left="11" Canvas.Top="4" Width="2.5" Height="2.5" Fill="{DynamicResource ShellForeground}"/>
                         </Canvas>
                     </Button>
-                </StackPanel>
-            </Border>
-            <Border Style="{StaticResource ToolbarGroup}">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="APP" Style="{StaticResource GroupLabel}"/>
                     <Button ToolTip="Check for updates" AutomationProperties.Name="Check for updates"
                             Style="{StaticResource ToolbarButton}" Click="CheckUpdates_Click">
                         <Path Style="{StaticResource ToolbarIcon}" Data="M 15,9 A 6,6 0 1 1 13.2,4.8 M 13.2,1 L 13.2,4.8 9.4,4.8"/>
@@ -216,31 +224,43 @@
                 </WrapPanel>
                 <TextBlock x:Name="SortDescription" Visibility="Collapsed" Foreground="{DynamicResource MutedForeground}"
                            FontSize="11" Margin="0,0,0,5" TextTrimming="CharacterEllipsis"/>
-                <WrapPanel Margin="0,3,0,0">
-                    <TextBlock Text="Find / filter" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,4"/>
-                    <ComboBox x:Name="FilterColumn" MinWidth="130" MaxWidth="260" Margin="0,0,0,4" IsEnabled="False"
+                <WrapPanel x:Name="FilterBar" Margin="0,3,0,0">
+                    <TextBlock Text="Filter" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,4"/>
+                    <ComboBox x:Name="FilterColumn" MinWidth="120" MaxWidth="240" Margin="0,0,0,4" IsEnabled="False"
                               AutomationProperties.Name="Filter column"/>
-                    <TextBox x:Name="FilterText" Width="180" Margin="6,0,0,4" Padding="6,4"
-                             IsEnabled="False" AutomationProperties.Name="Filter text" KeyDown="FilterText_KeyDown"/>
-                    <Button x:Name="FilterButton" ToolTip="Apply the filter" Margin="6,0,0,4" Style="{StaticResource ToolbarButton}"
-                            IsEnabled="False" Click="Filter_Click">
+                    <ComboBox x:Name="FilterOperatorChoice" Width="128" Margin="6,0,0,4" IsEnabled="False"
+                              AutomationProperties.Name="Filter condition" SelectionChanged="FilterOperator_SelectionChanged"/>
+                    <TextBox x:Name="FilterText" Width="110" Margin="6,0,0,4" Padding="6,4"
+                             IsEnabled="False" AutomationProperties.Name="Filter value" KeyDown="FilterText_KeyDown"/>
+                    <Button x:Name="FilterButton" ToolTip="Add this filter. All filters apply together." Margin="6,0,0,4"
+                            Style="{StaticResource ToolbarButton}" IsEnabled="False" Click="Filter_Click">
                         <StackPanel Orientation="Horizontal">
                             <Path Style="{StaticResource ToolbarIcon}" Width="12" Height="12" Margin="0,0,5,0"
                                   Data="M 1,2 L 15,2 10,8 10,14 6,12 6,8 Z"/>
-                            <TextBlock Text="Apply"/>
+                            <TextBlock Text="Add filter"/>
                         </StackPanel>
                     </Button>
-                    <Border x:Name="ActiveFilterChip" Visibility="Collapsed" Background="#EDE5F7"
-                            BorderBrush="#C8B9DA" BorderThickness="1" CornerRadius="12" Margin="6,0,0,4" Padding="9,2,3,2">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock x:Name="ActiveFilterText" MaxWidth="240" VerticalAlignment="Center"
-                                       Foreground="#44345F" TextTrimming="CharacterEllipsis"/>
-                            <Button x:Name="ClearFilterButton" Content="×" Margin="5,0,0,0" Padding="5,0"
-                                    Background="Transparent" BorderThickness="0" Foreground="#44345F"
-                                    ToolTip="Clear filter" AutomationProperties.Name="Clear active filter"
-                                    IsEnabled="False" Click="ClearFilter_Click"/>
-                        </StackPanel>
-                    </Border>
+                    <TextBlock Text="Quick" VerticalAlignment="Center" Foreground="{DynamicResource MutedForeground}"
+                               FontSize="11" FontWeight="SemiBold" Margin="10,0,6,4"
+                               ToolTip="Adds a filter on the chosen column"/>
+                    <Button Content="&gt; 0" Tag="GreaterThan|0" ToolTip="Greater than 0" Style="{StaticResource QuickFilterButton}"/>
+                    <Button Content="≥ 0" Tag="GreaterOrEqual|0" ToolTip="Zero or more" Style="{StaticResource QuickFilterButton}"/>
+                    <Button Content="&lt; 0" Tag="LessThan|0" ToolTip="Less than 0" Style="{StaticResource QuickFilterButton}"/>
+                    <Button Content="= 0" Tag="EqualTo|0" ToolTip="Equal to 0" Style="{StaticResource QuickFilterButton}"/>
+                    <Button Content="≠ 0" Tag="NotEqualTo|0" ToolTip="Not equal to 0" Style="{StaticResource QuickFilterButton}"/>
+                    <Button Content="&lt; 1" Tag="LessThan|1" ToolTip="Less than 1" Style="{StaticResource QuickFilterButton}"/>
+                    <Button Content="&gt; 1" Tag="GreaterThan|1" ToolTip="Greater than 1" Style="{StaticResource QuickFilterButton}"/>
+                    <Button Content="Empty" Tag="IsEmpty|" ToolTip="Only rows where the column is empty" Style="{StaticResource QuickFilterButton}"/>
+                    <Button Content="Not empty" Tag="IsNotEmpty|" ToolTip="Only rows where the column has a value" Style="{StaticResource QuickFilterButton}"/>
+                </WrapPanel>
+                <WrapPanel x:Name="ActiveFilterChips" Visibility="Collapsed" Margin="0,2,0,0">
+                    <TextBlock Text="Active" VerticalAlignment="Center" Foreground="{DynamicResource MutedForeground}"
+                               FontSize="11" FontWeight="SemiBold" Margin="0,0,8,4"/>
+                    <!-- One chip per filter is inserted here. -->
+                    <Button x:Name="ClearFilterButton" Content="Clear all"
+                            Style="{StaticResource ToolbarButton}" Padding="8,2" Margin="0,0,0,4"
+                            ToolTip="Remove every filter" AutomationProperties.Name="Clear all filters"
+                            IsEnabled="False" Click="ClearFilter_Click"/>
                 </WrapPanel>
             </StackPanel>
         </Border>
@@ -258,7 +278,15 @@
                           CellStyle="{StaticResource TableCell}"
                           Foreground="#242138" FontSize="14" EnableRowVirtualization="True"
                           EnableColumnVirtualization="True" LoadingRow="TableGrid_LoadingRow"
-                          RowEditEnding="TableGrid_RowEditEnding"/>
+                          RowEditEnding="TableGrid_RowEditEnding" PreviewKeyDown="TableGrid_PreviewKeyDown"
+                          SelectedCellsChanged="TableGrid_SelectedCellsChanged">
+                    <DataGrid.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Copy" Click="Copy_Click"/>
+                            <MenuItem x:Name="DeleteRowsMenuItem" Header="Delete selected rows" InputGestureText="Delete" Click="DeleteRows_Click"/>
+                        </ContextMenu>
+                    </DataGrid.ContextMenu>
+                </DataGrid>
                 <TextBlock x:Name="EmptyMessage" Text="Open a CSV, Excel, or LibreOffice Calc file to begin."
                            Foreground="{DynamicResource MutedForeground}" FontSize="16" HorizontalAlignment="Center"
                            VerticalAlignment="Center" IsHitTestVisible="False"/>

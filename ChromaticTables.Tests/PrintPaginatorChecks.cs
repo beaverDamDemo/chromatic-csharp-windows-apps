@@ -64,6 +64,7 @@ internal static class PrintPaginatorChecks
                 VerifyOutput(path, fit, "last", "Page 1");
                 VerifyOutput(path, range, expectedFooter: "Page 2");
                 EditingWorkflowChecks.Run(directory);
+                FilterAndDeleteChecks.Run(directory);
                 ThemeChecks.Run(directory);
 
                 var viewerTable = new DataTable();

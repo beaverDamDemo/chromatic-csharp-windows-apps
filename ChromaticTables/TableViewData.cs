@@ -6,21 +6,23 @@ namespace ChromaticTables;
 
 public static class TableViewData
 {
+    /// <summary>A single "contains" text filter; an empty filter shows every row.</summary>
     public static IReadOnlyList<DataRowView> GetRows(DataTable table,
-        IReadOnlyList<TableSortCriterion> sort, bool firstRowIsHeader, string? filterColumn, string filter)
+        IReadOnlyList<TableSortCriterion> sort, bool firstRowIsHeader, string? filterColumn, string filter) =>
+        GetRows(table, sort, firstRowIsHeader,
+            string.IsNullOrEmpty(filter) ? [] : [new TableFilter(filterColumn, FilterOperator.Contains, filter)]);
+
+    /// <summary>Rows that match every filter, in sort order.</summary>
+    public static IReadOnlyList<DataRowView> GetRows(DataTable table,
+        IReadOnlyList<TableSortCriterion> sort, bool firstRowIsHeader, IReadOnlyList<TableFilter> filters)
     {
         IEnumerable<DataRowView> rows = table.DefaultView.Cast<DataRowView>();
         if (firstRowIsHeader) rows = rows.Skip(1);
         IReadOnlyList<DataRowView> ordered = TableSorter.Sort(table, sort, rows);
-        if (string.IsNullOrEmpty(filter)) return ordered;
-        if (filterColumn is not null && !table.Columns.Contains(filterColumn))
-            throw new ArgumentException("The filter column does not exist.", nameof(filterColumn));
-        DataColumn[] columns = filterColumn is null
-            ? table.Columns.Cast<DataColumn>().ToArray()
-            : [table.Columns[filterColumn]!];
-        return ordered.Where(row => columns.Any(column =>
-            (Convert.ToString(row[column.ColumnName], CultureInfo.CurrentCulture) ?? "")
-            .Contains(filter, StringComparison.CurrentCultureIgnoreCase))).ToArray();
+        if (filters.Count == 0) return ordered;
+        Func<DataRowView, bool>[] predicates = filters
+            .Select(filter => filter.CreatePredicate(table, CultureInfo.CurrentCulture)).ToArray();
+        return ordered.Where(row => predicates.All(predicate => predicate(row))).ToArray();
     }
 
     public static void WriteCsv(TextWriter writer, IReadOnlyList<string> columns,

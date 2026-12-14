@@ -204,12 +204,8 @@ public partial class MainWindow
             .Where(item => columns.Contains(item.ColumnName))
             .DistinctBy(item => item.ColumnName).ToList();
         changed |= previousSortCount != state.SortCriteria.Count;
-        if (state.FilterColumn is not null && !columns.Contains(state.FilterColumn))
-        {
-            state.FilterColumn = null;
-            state.Filter = "";
-            changed = true;
-        }
+        changed |= state.Filters.RemoveAll(filter =>
+            filter.ColumnName is not null && !columns.Contains(filter.ColumnName)) > 0;
         if (sheet.Table.Rows.Count == 0 && state.FirstRowIsHeader)
         {
             state.FirstRowIsHeader = false;

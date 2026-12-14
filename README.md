@@ -4,10 +4,14 @@ Two WPF apps for Windows: **ChromaticEditor** (text editor) and **ChromaticTable
 
 ## Download
 
-- [Chromatic Editor installer](https://github.com/beaverDamDemo/chromatic-csharp-windows-apps/releases/latest/download/ChromaticEditor-editor-Setup.exe)
-- [Chromatic Tables installer](https://github.com/beaverDamDemo/chromatic-csharp-windows-apps/releases/latest/download/ChromaticTables-tables-Setup.exe)
+| App | Program Files (all users, needs admin) | Just for me (no admin) |
+| --- | --- | --- |
+| Chromatic Editor | [ChromaticEditor-editor.msi](https://github.com/beaverDamDemo/chromatic-csharp-windows-apps/releases/latest/download/ChromaticEditor-editor.msi) | [ChromaticEditor-editor-Setup.exe](https://github.com/beaverDamDemo/chromatic-csharp-windows-apps/releases/latest/download/ChromaticEditor-editor-Setup.exe) |
+| Chromatic Tables | [ChromaticTables-tables.msi](https://github.com/beaverDamDemo/chromatic-csharp-windows-apps/releases/latest/download/ChromaticTables-tables.msi) | [ChromaticTables-tables-Setup.exe](https://github.com/beaverDamDemo/chromatic-csharp-windows-apps/releases/latest/download/ChromaticTables-tables-Setup.exe) |
 
-Run the downloaded Setup.exe; no administrator rights are needed. Windows may warn that the app is unrecognized because it is not code-signed: choose **More info → Run anyway**. The apps update themselves. Older versions are on the [Releases page](https://github.com/beaverDamDemo/chromatic-csharp-windows-apps/releases).
+The `.msi` installs into `C:\Program Files`; the `Setup.exe` installs into your user profile (`%LocalAppData%`). Windows may warn that the app is unrecognized because it is not code-signed: choose **More info → Run anyway**. The apps update themselves. Older versions are on the [Releases page](https://github.com/beaverDamDemo/chromatic-csharp-windows-apps/releases).
+
+Chromatic Tables adds itself to right-click → **Open with** for `.csv`, `.xlsx` and `.ods` files. It does not change your default app; to make it the default, use **Open with → Choose another app → Always**.
 
 ## Development
 

@@ -27,7 +27,7 @@ $env:DOTNET_ROLL_FORWARD = 'Major'
 # Title names the installed shortcuts; it must match the title passed to ShortcutSetup.OfferChoice in each app.
 $apps = @(
     @{ Id = 'ChromaticEditor'; Title = 'Chromatic Editor'; Channel = 'editor'; Icon = 'ChromaticEditor\Assets\ChromaticEditor.ico' },
-    @{ Id = 'ChromaticTables'; Title = 'Chromatic Tables'; Channel = 'tables'; Icon = $null }
+    @{ Id = 'ChromaticTables'; Title = 'Chromatic Tables'; Channel = 'tables'; Icon = 'ChromaticTables\Assets\ChromaticTables.ico' }
 )
 
 function Invoke-Checked {
@@ -52,6 +52,8 @@ foreach ($app in $apps) {
     $packArgs = @('pack', '--packId', $app.Id, '--packVersion', $Version, '--packDir', $publishDir,
         '--mainExe', "$($app.Id).exe", '--packTitle', $app.Title, '--channel', $app.Channel, '--runtime', 'win-x64', '-o', $releaseDir)
     if ($app.Icon) { $packArgs += @('--icon', (Join-Path $root $app.Icon)) }
+    # Besides Setup.exe (per user, no admin rights), build an .msi that installs into Program Files for all users.
+    $packArgs += @('--msi', '--instLocation', 'PerMachine')
     Invoke-Checked vpk @packArgs
 
     if ($Token) {

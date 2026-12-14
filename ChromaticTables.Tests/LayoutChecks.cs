@@ -8,17 +8,17 @@ internal static class LayoutChecks
     {
         var root = (Grid)window.FindName("Workspace");
         var table = (DataGrid)window.FindName("TableGrid");
-        var chip = (Border)window.FindName("ActiveFilterChip");
-        if (chip.Visibility != Visibility.Visible ||
-            !((TextBlock)window.FindName("ActiveFilterText")).Text.Contains("ali"))
+        var chips = (WrapPanel)window.FindName("ActiveFilterChips");
+        if (chips.Visibility != Visibility.Visible || chips.Children.OfType<Border>().Count() != 1 ||
+            !(((StackPanel)(chips.Children.OfType<Border>().First()).Child).Children[0] as TextBlock)!.Text.Contains("ali"))
             throw new Exception("The active filter is not displayed.");
 
         CheckLayout(root, 1076, 680);
         var sort = (TextBlock)window.FindName("SortDescription");
         sort.Text = "Sort: A ascending (1) > B descending (2)";
         sort.Visibility = Visibility.Visible;
-        ((TextBlock)window.FindName("ActiveFilterText")).Text =
-            "All columns: a longer filter that should remain easy to remove";
+        window.AddFilter(new TableFilter(null, FilterOperator.NotContains, "a longer filter that should remain easy to remove"));
+        if (chips.Children.OfType<Border>().Count() != 2) throw new Exception("A second filter was not added.");
         CheckLayout(root, 626, 390);
         if (table.ActualHeight < 100)
             throw new Exception($"The table is too small at minimum window size ({table.ActualHeight}).");
@@ -34,8 +34,8 @@ internal static class LayoutChecks
 
         ((Button)window.FindName("ClearFilterButton")).RaiseEvent(
             new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-        if (chip.Visibility != Visibility.Collapsed || table.Items.Count != 2)
-            throw new Exception("Removing the active-filter chip did not clear the filter.");
+        if (chips.Visibility != Visibility.Collapsed || table.Items.Count != 2)
+            throw new Exception("Clear all did not remove the filters.");
     }
 
     private static void CheckLayout(FrameworkElement element, int width, int height)
