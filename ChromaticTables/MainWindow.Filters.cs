@@ -148,6 +148,20 @@ public partial class MainWindow
         string columnName = column.SortMemberPath;
         var menu = new ContextMenu { PlacementTarget = header, Placement = PlacementMode.MousePoint };
 
+        bool inSelection = selectedColumns.Contains(column);
+        if (inSelection && selectedColumns.Count > 1)
+            menu.Items.Add(MenuItemFor($"Delete {selectedColumns.Count} selected columns", () => DeleteSelectedColumns()));
+        else
+        {
+            if (!inSelection)
+                menu.Items.Add(MenuItemFor("Select this column", () =>
+                {
+                    columnAnchor = column;
+                    SetSelectedColumns(selectedColumns.Append(column));
+                }));
+            menu.Items.Add(MenuItemFor("Delete this column", () => DeleteColumns([column], confirm: true)));
+        }
+        menu.Items.Add(new Separator());
         menu.Items.Add(MenuItemFor("Filter by values...", () => ShowValueFilter(sheet, columnName)));
         menu.Items.Add(new Separator());
         menu.Items.Add(MenuItemFor("Hide this column", () => SetColumnHidden(sheet, columnName, true)));
@@ -186,9 +200,15 @@ public partial class MainWindow
 
     private void TableGrid_SelectedCellsChanged(object sender, SelectedCellsChangedEventArgs e)
     {
-        bool any = TableGrid.SelectedCells.Count > 0;
-        DeleteRowsButton.IsEnabled = DeleteRowsMenuItem.IsEnabled = any;
-        UpdateSelectionStats();
+        if (e.AddedCells.Count > 0 && selectedColumns.Count > 0)
+        {
+            // Clicking cells ends a whole-column selection.
+            selectedColumns.Clear();
+            ShowColumnSelection();
+            return;
+        }
+        UpdateDeleteButtons();
+        if (selectedColumns.Count == 0) UpdateSelectionStats();
     }
 
     private void TableGrid_PreviewKeyDown(object sender, KeyEventArgs e)

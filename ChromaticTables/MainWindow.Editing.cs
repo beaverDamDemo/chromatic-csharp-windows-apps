@@ -1,13 +1,10 @@
-using System.ComponentModel;
 using System.Data;
 using System.IO;
 using System.Security;
-using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using Microsoft.Win32;
 
 namespace ChromaticTables;
 
@@ -36,110 +33,10 @@ public partial class MainWindow
 
     private void UpdateEditStatus()
     {
-        EditStatus.Text = editedSheets.Count > 0 ? "UNSAVED EDITS" : "EDITABLE COPY";
+        EditStatus.Text = editedSheets.Count > 0 ? "UNSAVED EDITS"
+            : saveTarget is not null ? $"SAVED TO {Path.GetFileName(saveTarget.Path)}" : "EDITABLE COPY";
+        EditStatus.ToolTip = saveTarget is null ? null : $"Ctrl+S saves to {saveTarget.Path}";
         Title = $"{Path.GetFileName(filePath)}{(editedSheets.Count > 0 ? " *" : "")} - Chromatic Tables";
-    }
-
-    private bool ConfirmDiscardEdits()
-    {
-        if (!CommitGridEdits()) return false;
-        if (editedSheets.Count == 0) return true;
-        string sheets = string.Join(", ", editedSheets.Select(sheet => sheet.Name));
-        return MessageBox.Show(this,
-            $"Unsaved edits in: {sheets}.\n\nDiscard them? Choose No to return and save a sheet copy.",
-            "Unsaved edits", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
-    }
-
-    private void Window_Closing(object? sender, CancelEventArgs e)
-    {
-        if (loading)
-        {
-            e.Cancel = true;
-            return;
-        }
-        if (!ConfirmDiscardEdits())
-        {
-            e.Cancel = true;
-            return;
-        }
-        SaveCurrentViewSettings();
-    }
-
-    private void SaveCopy_Click(object sender, RoutedEventArgs e)
-    {
-        if (SheetChoice.SelectedItem is not SheetData sheet || filePath is null || !CommitGridEdits()) return;
-        var dialog = new SaveFileDialog
-        {
-            Title = "Save the current sheet as a new CSV of displayed values",
-            Filter = "CSV files (*.csv)|*.csv",
-            FileName = Path.GetFileNameWithoutExtension(filePath) + "-" +
-                string.Concat(sheet.Name.Select(character =>
-                    Path.GetInvalidFileNameChars().Contains(character) ? '_' : character)) + "-edited.csv",
-            DefaultExt = ".csv",
-            AddExtension = true,
-            OverwritePrompt = false
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        SaveSheetCopy(sheet, dialog.FileName);
-    }
-
-    internal bool SaveSheetCopy(SheetData sheet, string path)
-    {
-        string[] columns = sheet.Table.Columns.Cast<DataColumn>().Select(column => column.ColumnName).ToArray();
-        if (WriteCsvCopy(path, columns, sheet.Table.DefaultView.Cast<DataRowView>(), null, requireNew: true))
-        {
-            editedSheets.Remove(sheet);
-            UpdateEditStatus();
-            return true;
-        }
-        return false;
-    }
-
-    private bool WriteCsvCopy(string path, IReadOnlyList<string> columns, IEnumerable<DataRowView> rows,
-        DataRow? header, bool requireNew = false) =>
-        WriteNewFile(path, stream =>
-        {
-            using var writer = new StreamWriter(stream, new UTF8Encoding(true), leaveOpen: true);
-            TableViewData.WriteCsv(writer, columns, rows, header);
-        }, requireNew);
-
-    /// <summary>
-    /// Writes to a temporary file next to <paramref name="path"/> and then moves it into place, so a failed save
-    /// never leaves a half-written file. The opened source file can never be the destination.
-    /// </summary>
-    private bool WriteNewFile(string path, Action<Stream> write, bool requireNew)
-    {
-        string? temporary = null;
-        try
-        {
-            string destination = Path.GetFullPath(path);
-            if (filePath is not null &&
-                string.Equals(destination, Path.GetFullPath(filePath), StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Choose a different file; the opened source cannot be overwritten.");
-            temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".chromatic-{Guid.NewGuid():N}.tmp");
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                write(stream);
-            File.Move(temporary, destination, overwrite: !requireNew);
-            temporary = null;
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or
-                                   NotSupportedException or SecurityException or InvalidOperationException)
-        {
-            new ErrorDialog(this, $"Could not save the file:\n{ex.Message}").ShowDialog();
-            return false;
-        }
-        finally
-        {
-            if (temporary is not null)
-            {
-                try { File.Delete(temporary); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
-                {
-                    new ErrorDialog(this, $"Could not remove temporary file '{temporary}':\n{ex.Message}").ShowDialog();
-                }
-            }
-        }
     }
 
     private void FreezeCheck_Click(object sender, RoutedEventArgs e)

@@ -90,6 +90,7 @@ public partial class MainWindow : Window
         Dictionary<string, SheetViewState> savedViews = LoadViewSettings(path);
         workbook = loaded;
         filePath = path;
+        saveTarget = null;
         displayedSheet = null;
         sheetViewStates.Clear();
         editedSheets.Clear();
@@ -145,6 +146,8 @@ public partial class MainWindow : Window
         }
         CaptureColumnWidths();
         displayedSheet = sheet;
+        selectedColumns.Clear();
+        columnAnchor = null;
         TableGrid.ItemsSource = null;
         TableGrid.FrozenColumnCount = 0;
         TableGrid.Columns.Clear();
@@ -179,9 +182,10 @@ public partial class MainWindow : Window
             .FirstOrDefault(item => Equals(item.Tag, state.FilterColumn)) ?? FilterColumn.Items[0];
         FillFilterOperators();
         UpdateFilterInputs();
-        DeleteRowsButton.IsEnabled = DeleteRowsMenuItem.IsEnabled = false;
-        ExportButton.IsEnabled = PrintButton.IsEnabled = CopyButton.IsEnabled =
-            SaveCopyButton.IsEnabled = SaveExcelButton.IsEnabled = FindButton.IsEnabled = sheet.Table.Columns.Count > 0;
+        UpdateDeleteButtons();
+        ExportButton.IsEnabled = PrintButton.IsEnabled = CopyButton.IsEnabled = FindButton.IsEnabled =
+            sheet.Table.Columns.Count > 0;
+        SaveButton.IsEnabled = SaveAsButton.IsEnabled = true;
         InsertButton.IsEnabled = true;
         SelectionStats.Visibility = Visibility.Collapsed;
         ApplyColumnOrder(state);
@@ -273,7 +277,14 @@ public partial class MainWindow : Window
 
         e.Handled = true;
         if (HeaderWasDragged) return; // the user dragged the column to a new place; that isn't a sort click
+        ModifierKeys modifiers = Keyboard.Modifiers;
+        if (modifiers.HasFlag(ModifierKeys.Control) || modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            SelectColumnFromHeader(column, modifiers);
+            return;
+        }
         if (!CommitGridEdits()) return;
+        ClearColumnSelection();
         SheetViewState state = GetSheetViewState(sheet);
         int existing = state.SortCriteria.FindIndex(criterion => criterion.ColumnName == column.SortMemberPath);
         ListSortDirection direction = existing >= 0 &&
@@ -349,6 +360,7 @@ public partial class MainWindow : Window
             candidate.SortMemberPath == columnName);
         if (column is not null)
             column.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
+        if (hidden && column is not null && selectedColumns.Remove(column)) ShowColumnSelection();
         ApplyFreeze(state);
         UpdateEmptyMessage(sheet);
     }
@@ -404,6 +416,10 @@ public partial class MainWindow : Window
             OverwritePrompt = true
         };
         if (dialog.ShowDialog(this) != true) return;
+        if (IsOpenedFile(dialog.FileName) &&
+            !ConfirmReplace(dialog.FileName, $"{Path.GetFileName(dialog.FileName)} is the file you opened. The export " +
+                                             "holds only the visible rows and columns, so the rest of it will be lost."))
+            return;
         WriteCsvCopy(dialog.FileName, columns, currentRows,
             GetSheetViewState(sheet).FirstRowIsHeader ? sheet.Table.Rows[0] : null);
     }
@@ -455,11 +471,16 @@ public partial class MainWindow : Window
         bool typing = Keyboard.FocusedElement is TextBox;
         Action? action = e.Key switch
         {
+            Key.S when ctrl => () => Save(),
+            Key.S when modifiers == (ModifierKeys.Control | ModifierKeys.Shift) => () => SaveAs(),
             Key.F when ctrl => () => ShowFindPanel(replace: false),
             Key.H when ctrl => () => ShowFindPanel(replace: true),
             Key.F3 when modifiers == ModifierKeys.None => () => { if (TableFindText.Text.Length == 0) ShowFindPanel(false); else FindInTable(true); },
             Key.F3 when modifiers == ModifierKeys.Shift => () => { if (TableFindText.Text.Length == 0) ShowFindPanel(false); else FindInTable(false); },
             Key.Escape when FindPanel.IsVisible && FindPanel.IsKeyboardFocusWithin => CloseFindPanel,
+            Key.Escape when selectedColumns.Count > 0 && !typing => ClearColumnSelection,
+            Key.Delete when modifiers == ModifierKeys.None && selectedColumns.Count > 0 && !typing => () => DeleteSelectedColumns(),
+            Key.Space when ctrl && !typing => SelectColumnsOfSelectedCells,
             Key.Z when ctrl && !typing => () => UndoOrRedo(undo: true),
             Key.Y when ctrl && !typing => () => UndoOrRedo(undo: false),
             Key.Z when modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && !typing => () => UndoOrRedo(undo: false),

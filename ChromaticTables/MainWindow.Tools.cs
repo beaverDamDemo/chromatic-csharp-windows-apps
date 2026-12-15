@@ -579,37 +579,4 @@ public partial class MainWindow
             ? list.OrderBy(value => value.Length > 0).ThenBy(value => value.Length == 0 ? 0 : numbers[value]).ToList()
             : list.OrderBy(value => value.Length > 0).ThenBy(value => value, StringComparer.Create(culture, true)).ToList();
     }
-
-    // ---- Save as Excel ----------------------------------------------------------------------------------
-
-    private void SaveExcel_Click(object sender, RoutedEventArgs e)
-    {
-        if (workbook is null || filePath is null || !CommitGridEdits()) return;
-        var dialog = new SaveFileDialog
-        {
-            Title = "Save all sheets as a new Excel workbook",
-            Filter = "Excel workbook (*.xlsx)|*.xlsx",
-            FileName = Path.GetFileNameWithoutExtension(filePath) + "-edited.xlsx",
-            DefaultExt = ".xlsx",
-            AddExtension = true,
-            OverwritePrompt = true
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        SaveWorkbookAsExcel(dialog.FileName);
-    }
-
-    internal bool SaveWorkbookAsExcel(string path)
-    {
-        if (workbook is null) return false;
-        IReadOnlyList<SheetData> sheets = workbook.Sheets;
-        CultureInfo culture = CultureInfo.CurrentCulture;
-        bool saved = WriteNewFile(path, stream =>
-            Task.Run(() => XlsxExport.WriteAsync(sheets, stream, culture)).GetAwaiter().GetResult(), requireNew: false);
-        if (saved)
-        {
-            editedSheets.Clear();
-            UpdateEditStatus();
-        }
-        return saved;
-    }
 }

@@ -60,7 +60,7 @@ internal static class ThemeChecks
             for (int i = 0; i < Themes.All.Count; i++)
                 themeButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Color savedBackground = ((SolidColorBrush)window.Background).Color;
-            foreach (string name in new[] { "OpenButton", "SaveCopyButton", "ExportButton",
+            foreach (string name in new[] { "OpenButton", "SaveButton", "SaveAsButton", "ExportButton", "DeleteColumnsButton",
                          "ColumnsButton", "CopyButton", "PrintButton", "ThemeButton" })
             {
                 var button = (Button)window.FindName(name);

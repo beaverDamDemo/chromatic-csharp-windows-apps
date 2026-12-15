@@ -83,6 +83,9 @@ internal sealed class TableHistory
         return column;
     }
 
+    /// <summary>Removes the named columns; undo puts them back in place with their values.</summary>
+    public void DeleteColumns(IEnumerable<string> names) => Run(new RemoveColumnsChange(table, names.ToList()));
+
     public bool Undo()
     {
         if (undo.Last?.Value is not TableChange change) return false;
@@ -263,5 +266,37 @@ internal sealed class ColumnChange(DataTable table, DataColumn column, int ordin
     {
         table.Columns.Add(column);
         column.SetOrdinal(Math.Min(ordinal, table.Columns.Count - 1));
+    }
+}
+
+internal sealed class RemoveColumnsChange(DataTable table, IReadOnlyList<string> names) : TableChange
+{
+    private List<(string Name, int Ordinal, List<(RowRef Row, object Value)> Values)> saved = [];
+
+    public override string Name => names.Count == 1 ? "Delete column" : "Delete columns";
+    public override bool AffectsColumns => true;
+
+    public override void Redo(TableHistory history)
+    {
+        saved = names.Where(table.Columns.Contains).Select(name => table.Columns[name]!).OrderBy(column => column.Ordinal)
+            .Select(column => (column.ColumnName, column.Ordinal, table.Rows.Cast<DataRow>()
+                // Empty cells need no restoring; a re-added column starts empty.
+                .Where(row => row[column] is not DBNull && !(row[column] is string { Length: 0 }))
+                .Select(row => (history.RefFor(row), row[column])).ToList()))
+            .ToList();
+        foreach (var item in Enumerable.Reverse(saved)) table.Columns.Remove(item.Name);
+    }
+
+    public override void Undo(TableHistory history)
+    {
+        foreach (var (name, ordinal, values) in saved)
+        {
+            var column = new DataColumn(name, typeof(string)) { DefaultValue = "" };
+            table.Columns.Add(column);
+            column.SetOrdinal(Math.Min(ordinal, table.Columns.Count - 1));
+            foreach (var (reference, value) in values)
+                if (ReferenceEquals(reference.Row.Table, table) && reference.Row.RowState != DataRowState.Detached)
+                    reference.Row[column] = value;
+        }
     }
 }

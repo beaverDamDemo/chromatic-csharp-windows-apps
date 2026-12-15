@@ -29,6 +29,7 @@
   <ItemGroup>
     <Compile Include="..\Shared\AppUpdater.cs" Link="AppUpdater.cs" />
     <Compile Include="..\Shared\FileAssociations.cs" Link="FileAssociations.cs" />
+    <Compile Include="..\Shared\ShellIcons.cs" Link="ShellIcons.cs" />
     <Compile Include="..\Shared\ShortcutSetup.cs" Link="ShortcutSetup.cs" />
     <Compile Include="..\Shared\ThemedDialog.cs" Link="ThemedDialog.cs" />
     <Compile Include="..\Shared\UpdateController.cs" Link="UpdateController.cs" />

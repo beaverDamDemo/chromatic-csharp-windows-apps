@@ -5,11 +5,24 @@ using Reglet;
 
 namespace ChromaticTables;
 
-/// <summary>Writes every sheet, as currently edited, to a new .xlsx workbook of values.</summary>
-public static class XlsxExport
+public enum SaveFormat { Csv, Xlsx, Ods }
+
+/// <summary>Writes every sheet, as currently edited, to a new .xlsx or .ods workbook of values.</summary>
+public static class WorkbookExport
 {
-    public static async Task WriteAsync(IReadOnlyList<SheetData> sheets, Stream destination, CultureInfo culture)
+    /// <summary>The format for a file name's extension, or null for an extension the app cannot save.</summary>
+    public static SaveFormat? FormatFor(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
+        ".csv" => SaveFormat.Csv,
+        ".xlsx" => SaveFormat.Xlsx,
+        ".ods" => SaveFormat.Ods,
+        _ => null
+    };
+
+    public static async Task WriteAsync(IReadOnlyList<SheetData> sheets, Stream destination, CultureInfo culture,
+        SaveFormat format)
+    {
+        if (format == SaveFormat.Csv) throw new ArgumentException("A CSV file holds one sheet; write it with TableViewData.WriteCsv.", nameof(format));
         var workbook = new Workbook();
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (SheetData sheet in sheets)
@@ -29,11 +42,12 @@ public static class XlsxExport
                 }
             }
         }
-        await new XlsxWorkbookWriter().WriteAsync(workbook, destination);
+        if (format == SaveFormat.Ods) await new OdsWorkbookWriter().WriteAsync(workbook, destination);
+        else await new XlsxWorkbookWriter().WriteAsync(workbook, destination);
     }
 
     /// <summary>
-    /// Plain numbers become Excel numbers so they can be summed. Text that only looks numeric, such as "007"
+    /// Plain numbers become spreadsheet numbers so they can be summed. Text that only looks numeric, such as "007"
     /// or "1,234" in a language that uses "," as the thousands separator, stays text so nothing is lost.
     /// </summary>
     internal static bool TryGetNumber(string text, CultureInfo culture, out double number)

@@ -15,10 +15,12 @@ internal static class EditToolsChecks
         CheckParsing();
         string views = Path.Combine(directory, "tools-views");
         string xlsx = Path.Combine(directory, "tools-export.xlsx");
-        try { CheckWindow(directory, views, xlsx); }
+        string ods = Path.Combine(directory, "tools-export.ods");
+        try { CheckWindow(directory, views, xlsx, ods); }
         finally
         {
             if (File.Exists(xlsx)) File.Delete(xlsx);
+            if (File.Exists(ods)) File.Delete(ods);
             if (Directory.Exists(views)) Directory.Delete(views, recursive: true);
         }
     }
@@ -35,9 +37,11 @@ internal static class EditToolsChecks
             "clipboard text with quotes and line breaks");
         Check(TableViewData.ParseTabSeparated("x").Single().Single() == "x", "single clipboard value");
         Check(TableViewData.ParseTabSeparated("a\t\r\n").Single().SequenceEqual(["a", ""]), "trailing empty cell");
-        Check(XlsxExport.TryGetNumber("12.5", CultureInfo.InvariantCulture, out double n) && n == 12.5, "plain number exported as number");
-        Check(!XlsxExport.TryGetNumber("007", CultureInfo.InvariantCulture, out _), "leading zeros stay text");
-        Check(!XlsxExport.TryGetNumber("1,234", CultureInfo.InvariantCulture, out _), "thousands separators stay text");
+        Check(WorkbookExport.FormatFor(@"C:\x\Data.ODS") == SaveFormat.Ods && WorkbookExport.FormatFor("a.txt") is null,
+            "save format comes from the extension");
+        Check(WorkbookExport.TryGetNumber("12.5", CultureInfo.InvariantCulture, out double n) && n == 12.5, "plain number exported as number");
+        Check(!WorkbookExport.TryGetNumber("007", CultureInfo.InvariantCulture, out _), "leading zeros stay text");
+        Check(!WorkbookExport.TryGetNumber("1,234", CultureInfo.InvariantCulture, out _), "thousands separators stay text");
     }
 
     private static DataTable Table()
@@ -63,7 +67,7 @@ internal static class EditToolsChecks
         grid.CurrentCell = new DataGridCellInfo(grid.Items[cells[0].Row], grid.Columns[cells[0].Column]);
     }
 
-    private static void CheckWindow(string directory, string views, string xlsx)
+    private static void CheckWindow(string directory, string views, string xlsx, string ods)
     {
         string source = Path.Combine(directory, "tools.csv");
         DataTable table = Table();
@@ -181,13 +185,43 @@ internal static class EditToolsChecks
         Check(grid.Items.Count == 2, "value filter keeps chosen values");
         Click((Button)window.FindName("ClearFilterButton"));
 
+        // Select whole columns and delete them; undo brings them back in place with their values.
+        window.SelectColumns("A", "C");
+        Check(window.SelectedColumnNames.Order().SequenceEqual(["A", "C"]), "select two columns");
+        Check(grid.Columns.First(column => column.SortMemberPath == "A").CellStyle is not null, "selected columns are highlighted");
+        Check(window.DeleteSelectedColumns(confirm: false), "delete selected columns");
+        Check(table.Columns.Count == 1 && table.Columns[0].ColumnName == "B" && window.SelectedColumnNames.Count == 0,
+            "two columns deleted");
+        window.UndoOrRedo(undo: true);
+        Check(string.Join(",", table.Columns.Cast<DataColumn>().Select(column => column.ColumnName)) == "A,B,C" &&
+              Column(table, "A") == "Name,Alice,Bob,Cara" && Column(table, "C") == "Note,x,y,x",
+            "undo restores deleted columns with their values");
+        window.UndoOrRedo(undo: false);
+        Check(table.Columns.Count == 1, "redo deletes the columns again");
+        window.UndoOrRedo(undo: true);
+        Select(grid, (0, 0));
+        Check(window.DeleteSelectedColumns(confirm: false), "delete the column of the selected cell");
+        Check(table.Columns.Count == 2 && !table.Columns.Contains("A"), "one column deleted from a cell selection");
+        window.UndoOrRedo(undo: true);
+        Check(table.Columns.Count == 3, "undo the single column delete");
+
         // Excel export of all edits.
         table.Rows[2]["B"] = "3.5";
-        Check(window.SaveWorkbookAsExcel(xlsx), "save as Excel");
+        File.WriteAllText(xlsx, "an older file");
+        Check(window.SaveTo(xlsx, SaveFormat.Xlsx), "save as Excel replaces an existing file");
         DataTable exported = WorkbookLoader.Load(xlsx).Sheets[0].Table;
         Check(exported.Rows.Count == 4 && (string)exported.Rows[2]["B"] == "3.5" && (string)exported.Rows[1]["A"] == "Alice",
             "Excel export contains the edited values");
         Check(!((TextBlock)window.FindName("EditStatus")).Text.Contains("UNSAVED"), "saving the workbook clears unsaved edits");
+
+        // Ctrl+S saves again to the same file, now as LibreOffice Calc.
+        Check(window.SaveTo(ods, SaveFormat.Ods), "save as ODS");
+        table.Rows[1]["B"] = "42";
+        Check(((TextBlock)window.FindName("EditStatus")).Text.Contains("UNSAVED"), "a new edit is unsaved");
+        Check(window.Save(), "Ctrl+S saves to the last file");
+        DataTable fromOds = WorkbookLoader.Load(ods).Sheets[0].Table;
+        Check((string)fromOds.Rows[1]["B"] == "42" && (string)fromOds.Rows[2]["B"] == "3.5", "ODS holds the edited values");
+        Check(((TextBlock)window.FindName("EditStatus")).Text == "SAVED TO tools-export.ods", "status names the saved file");
         window.Close();
     }
 

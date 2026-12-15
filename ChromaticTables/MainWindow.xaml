@@ -69,7 +69,7 @@
             <Setter Property="BorderBrush" Value="#5C5372"/>
             <Setter Property="BorderThickness" Value="0,0,1,1"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="ToolTip" Value="Click to sort. The most recently clicked column sorts first. Right-click to hide or filter this column."/>
+            <Setter Property="ToolTip" Value="Click to sort; the most recently clicked column sorts first. Ctrl+click or Shift+click to select columns. Right-click to hide, filter or delete."/>
             <EventSetter Event="Click" Handler="TableGrid_ColumnHeader_Click"/>
             <EventSetter Event="MouseRightButtonUp" Handler="TableGrid_ColumnHeader_RightClick"/>
             <Style.Triggers>
@@ -106,6 +106,24 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+        <!-- Columns selected with Ctrl+click or Shift+click on their headers. -->
+        <Style x:Key="SelectedColumnHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+            <Setter Property="Background" Value="{DynamicResource Accent}"/>
+            <Setter Property="Foreground" Value="{DynamicResource ShellForeground}"/>
+            <Style.Triggers>
+                <Trigger Property="SortDirection" Value="Ascending">
+                    <Setter Property="Foreground" Value="{DynamicResource ShellForeground}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource ShellForeground}"/>
+                </Trigger>
+                <Trigger Property="SortDirection" Value="Descending">
+                    <Setter Property="Foreground" Value="{DynamicResource ShellForeground}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource ShellForeground}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SelectedColumnCell" TargetType="DataGridCell" BasedOn="{StaticResource TableCell}">
+            <Setter Property="Background" Value="#E6DCF7"/>
+        </Style>
     </Window.Resources>
     <Grid x:Name="Workspace" Margin="12" Background="{DynamicResource ShellBackground}" SizeChanged="Workspace_SizeChanged">
         <Grid.RowDefinitions>
@@ -133,15 +151,16 @@
                             AutomationProperties.Name="Open file" Style="{StaticResource PrimaryButton}" Click="Open_Click">
                         <Path Style="{StaticResource ToolbarIcon}" Data="M 1,4 L 7,4 9,6 17,6 17,15 1,15 Z M 1,8 L 17,8"/>
                     </Button>
-                    <Button x:Name="SaveCopyButton"
-                            ToolTip="Save the entire sheet as a new CSV"
-                            AutomationProperties.Name="Save sheet copy" Style="{StaticResource ToolbarButton}" IsEnabled="False" Click="SaveCopy_Click">
+                    <Button x:Name="SaveButton"
+                            ToolTip="Save (Ctrl+S). The first time, asks where to save and in which format."
+                            AutomationProperties.Name="Save" Style="{StaticResource ToolbarButton}" IsEnabled="False" Click="Save_Click">
                         <Path Style="{StaticResource ToolbarIcon}" Data="M 2,1 L 14,1 17,4 17,17 2,17 Z M 5,1 L 5,6 13,6 13,1 M 5,17 L 5,10 14,10 14,17"/>
                     </Button>
-                    <Button x:Name="SaveExcelButton" ToolTip="Save all sheets, with your edits, as a new Excel workbook (.xlsx)"
-                            AutomationProperties.Name="Save as Excel workbook" Style="{StaticResource ToolbarButton}"
-                            IsEnabled="False" Click="SaveExcel_Click">
-                        <Path Style="{StaticResource ToolbarIcon}" Data="M 2,1 L 12,1 16,5 16,17 2,17 Z M 12,1 L 12,5 16,5 M 5,8 L 11,14 M 11,8 L 5,14"/>
+                    <Button x:Name="SaveAsButton"
+                            ToolTip="Save as (Ctrl+Shift+S): all sheets as Excel (.xlsx) or LibreOffice Calc (.ods), or the current sheet as CSV"
+                            AutomationProperties.Name="Save as" Style="{StaticResource ToolbarButton}"
+                            IsEnabled="False" Click="SaveAs_Click">
+                        <Path Style="{StaticResource ToolbarIcon}" Data="M 9,17 L 2,17 2,1 12,1 15,4 15,7 M 5,1 L 5,6 11,6 11,1 M 11,17 L 11,15 16,10 18,12 13,17 Z"/>
                     </Button>
                     <Button x:Name="ExportButton" ToolTip="Export the visible view as CSV"
                             AutomationProperties.Name="Export view as CSV"
@@ -171,6 +190,12 @@
                             AutomationProperties.Name="Delete selected rows" Style="{StaticResource ToolbarButton}"
                             IsEnabled="False" Click="DeleteRows_Click">
                         <Path Style="{StaticResource ToolbarIcon}" Data="M 1,4 L 17,4 M 6,4 L 6,1 12,1 12,4 M 3,4 L 4,17 14,17 15,4 M 7,8 L 7,14 M 11,8 L 11,14"/>
+                    </Button>
+                    <Button x:Name="DeleteColumnsButton"
+                            ToolTip="Delete the selected columns (Delete key). Ctrl+click or Shift+click column headers to select columns."
+                            AutomationProperties.Name="Delete selected columns" Style="{StaticResource ToolbarButton}"
+                            IsEnabled="False" Click="DeleteColumns_Click">
+                        <Path Style="{StaticResource ToolbarIcon}" Data="M 2,1 L 8,1 8,17 2,17 Z M 10,6 L 17,13 M 17,6 L 10,13"/>
                     </Button>
                 </StackPanel>
             </Border>
@@ -339,6 +364,7 @@
                             <MenuItem Header="Insert row above" Click="InsertRowAbove_Click"/>
                             <MenuItem Header="Insert row below" Click="InsertRowBelow_Click"/>
                             <MenuItem x:Name="DeleteRowsMenuItem" Header="Delete selected rows" InputGestureText="Delete" Click="DeleteRows_Click"/>
+                            <MenuItem x:Name="DeleteColumnsMenuItem" Header="Delete selected columns" Click="DeleteColumns_Click"/>
                         </ContextMenu>
                     </DataGrid.ContextMenu>
                 </DataGrid>
