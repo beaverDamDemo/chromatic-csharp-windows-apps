@@ -24,6 +24,7 @@ public partial class MainWindow
     private RecoveryStore? recoveryStore;
     private bool recoveryPending, recoverySaved, recoveryBusy, recoveryWarningShown;
     private int recoveryGeneration;
+    private Task? recoveryWrite;
 
     private void InitializeRecovery(string directory)
     {
@@ -54,7 +55,8 @@ public partial class MainWindow
             TableRecoveryDraft draft = BuildRecoveryDraft(); // copied here; written in the background
             recoveryStore ??= RecoveryStore.Create(recoveryDirectory);
             RecoveryStore store = recoveryStore;
-            await Task.Run(() => store.Save(draft));
+            recoveryWrite = Task.Run(() => store.Save(draft));
+            await recoveryWrite;
             recoverySaved = true;
             recoveryWarningShown = false;
         }
@@ -105,9 +107,22 @@ public partial class MainWindow
     private void CloseRecovery()
     {
         recoveryTimer?.Stop();
-        ClearRecovery();
-        recoveryStore?.Dispose();
-        recoveryStore = null;
+        recoveryGeneration++;
+        recoveryPending = false;
+        // A copy may still be being written; it must not outlive a close where the user saved or discarded.
+        try { recoveryWrite?.Wait(TimeSpan.FromSeconds(30)); }
+        catch (AggregateException) { } // a failed write leaves nothing to remove
+        if (recoveryStore is not null)
+        {
+            try { recoveryStore.Clear(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                new ErrorDialog(this, $"Could not remove the recovery copy; it may be offered again next time.\n{ex.Message}").ShowDialog();
+            }
+            recoveryStore.Dispose();
+            recoveryStore = null;
+        }
+        recoverySaved = false;
     }
 
     /// <summary>At start: offers drafts left by a window that did not close normally. True when one was restored.</summary>

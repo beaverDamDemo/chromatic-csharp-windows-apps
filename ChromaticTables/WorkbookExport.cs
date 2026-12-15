@@ -44,6 +44,9 @@ public static class WorkbookExport
         var workbook = new Workbook();
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool preserved = false;
+        // A formula in one sheet may point into another sheet whose rows or columns moved.
+        bool anySheetMoved = sheets.Any(sheet => SourcePositions.Of(sheet.Table) is SourcePositions positions &&
+                                                 HasMoved(sheet.Table, positions));
         foreach (SheetData sheet in sheets)
         {
             Worksheet worksheet = workbook.AddWorksheet(SheetName(sheet.Name, usedNames));
@@ -51,7 +54,7 @@ public static class WorkbookExport
                 string.Equals(item.Name, sheet.Name, StringComparison.OrdinalIgnoreCase));
             if (old is not null && SourcePositions.Of(sheet.Table) is SourcePositions positions)
             {
-                CopySheet(old, worksheet, sheet.Table, positions, culture);
+                CopySheet(old, worksheet, sheet.Table, positions, culture, anySheetMoved);
                 preserved = true;
             }
             else WriteValues(worksheet, sheet.Table, culture);
@@ -79,7 +82,22 @@ public static class WorkbookExport
         else cell.Value = text;
     }
 
-    private static void CopySheet(Worksheet old, Worksheet target, DataTable table, SourcePositions positions, CultureInfo culture)
+    /// <summary>
+    /// True when a row or column from the file was deleted or now sits elsewhere. Rows and columns added after
+    /// the last one move nothing, so formulas stay correct.
+    /// </summary>
+    private static bool HasMoved(DataTable table, SourcePositions positions)
+    {
+        int rows = 0, columns = 0;
+        for (int r = 0; r < table.Rows.Count; r++)
+            if (positions.RowOf(table.Rows[r]) is int from && (++rows != r + 1 || from != r + 1)) return true;
+        for (int c = 0; c < table.Columns.Count; c++)
+            if (positions.ColumnOf(table.Columns[c]) is int from && (++columns != c + 1 || from != c + 1)) return true;
+        return rows != positions.RowCount || columns != positions.ColumnCount;
+    }
+
+    private static void CopySheet(Worksheet old, Worksheet target, DataTable table, SourcePositions positions, CultureInfo culture,
+        bool anySheetMoved)
     {
         int rowCount = table.Rows.Count, columnCount = table.Columns.Count;
         var rowTo = new Dictionary<int, int>();
@@ -88,8 +106,7 @@ public static class WorkbookExport
         var columnTo = new Dictionary<int, int>();
         for (int c = 0; c < columnCount; c++)
             if (positions.ColumnOf(table.Columns[c]) is int from) columnTo[from] = c + 1;
-        bool moved = rowTo.Count != positions.RowCount || columnTo.Count != positions.ColumnCount ||
-                     rowTo.Any(item => item.Key != item.Value) || columnTo.Any(item => item.Key != item.Value);
+        bool moved = HasMoved(table, positions);
 
         // Formatting past the end of the data (empty but styled cells, widths) follows the last row or column.
         int? MapRow(int row) => row > positions.RowCount ? row - positions.RowCount + rowCount :
@@ -107,7 +124,8 @@ public static class WorkbookExport
             WorksheetCell copy = target.Cell(row, column);
             if (text == positions.OriginalText(cell.Row, cell.Column))
             {
-                if (cell.Formula is not null && !moved) copy.Formula = cell.Formula;
+                if (cell.Formula is not null && !moved && !(anySheetMoved && cell.Formula.Contains('!')))
+                    copy.Formula = cell.Formula;
                 else if (cell.Value is not null) copy.Value = cell.Value;
                 // A formula saved without its result: keep what the app showed for it.
                 else if (text.Length > 0) SetText(target, row, column, text, culture);

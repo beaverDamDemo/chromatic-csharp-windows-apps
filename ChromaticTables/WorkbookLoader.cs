@@ -42,7 +42,7 @@ public static class WorkbookLoader
     }
 
     /// <summary>
-    /// The separator (the most common of , ; tab | in the first line, outside quotes), the encoding (from the
+    /// The separator (of , ; tab |, the one found in the most of the first lines, outside quotes), the encoding (from the
     /// byte order mark, else UTF-8 when the bytes are valid UTF-8, else the Windows code page of the user's
     /// language) and the line break. Reading uses the same choices, so a save writes the file back the same way.
     /// </summary>
@@ -71,21 +71,32 @@ public static class WorkbookLoader
         var format = new CsvFormat(',', codePage, bom, "\r\n");
         string text = format.Encoding.GetString(bytes, skip, Math.Min(bytes.Length - skip, 64 * 1024));
 
+        // Count each candidate per record (outside quotes) in the first 50 records. The separator is the one found
+        // in the most records, so a header without one, or decimal commas in some rows, don't mislead it.
+        var records = new List<Dictionary<char, int>>();
         var counts = CsvFormat.Separators.ToDictionary(separator => separator, _ => 0);
         bool quoted = false;
-        int index = 0;
-        for (; index < text.Length; index++)
+        for (int index = 0; index < text.Length && records.Count < 50; index++)
         {
             char ch = text[index];
             if (ch == '"') quoted = !quoted;
-            else if (!quoted && (ch == '\r' || ch == '\n')) break;
+            else if (!quoted && ch == '\n')
+            {
+                records.Add(counts);
+                counts = CsvFormat.Separators.ToDictionary(separator => separator, _ => 0);
+            }
             else if (!quoted && counts.ContainsKey(ch)) counts[ch]++;
         }
-        char best = CsvFormat.Separators.OrderByDescending(separator => counts[separator]).First();
+        if (counts.Values.Any(count => count > 0)) records.Add(counts);
+        char[] preference = ['\t', ';', ',', '|']; // on a tie: what rarely appears inside values comes first
+        char best = preference
+            .OrderByDescending(separator => records.Count(record => record[separator] > 0))
+            .ThenByDescending(separator => records.Sum(record => record[separator]))
+            .First();
         int newLine = text.IndexOf('\n');
         return format with
         {
-            Separator = counts[best] > 0 ? best : ',',
+            Separator = records.Any(record => record[best] > 0) ? best : ',',
             NewLine = newLine > 0 && text[newLine - 1] == '\r' || newLine < 0 ? "\r\n" : "\n"
         };
     }

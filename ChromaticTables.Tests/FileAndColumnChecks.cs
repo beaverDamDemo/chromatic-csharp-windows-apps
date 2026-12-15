@@ -67,6 +67,24 @@ internal static class FileAndColumnChecks
         Check(window.SaveTo(utf8, SaveFormat.Csv) && File.ReadAllBytes(utf8).SequenceEqual(original), "UTF-8 CSV round trip");
         window.Close();
 
+        // Text the Windows code page can't hold is never changed: the file is saved as UTF-8 instead.
+        string ansi2 = Path.Combine(work, "ansi.csv");
+        File.WriteAllBytes(ansi2, ansi.GetBytes("Name;Note\nCafé;1\n"));
+        WorkbookData ansiData = WorkbookLoader.Load(ansi2);
+        window = Window(work);
+        window.Show();
+        window.ApplyWorkbook(ansiData, ansi2);
+        ansiData.Sheets[0].Table.Rows[1][0] = "Čaša";
+        AutoCloseDialogs(window, () => Check(window.SaveTo(ansi2, SaveFormat.Csv), "save text outside the code page"));
+        Check(new UTF8Encoding(true).GetString(File.ReadAllBytes(ansi2)).Contains("Čaša;1") &&
+              File.ReadAllBytes(ansi2).Take(3).SequenceEqual(new byte[] { 0xEF, 0xBB, 0xBF }), "saved as UTF-8 without losing Č");
+        window.Close();
+
+        // A header without the separator, and decimal commas, don't hide the real separator.
+        string oneHeader = Path.Combine(work, "one-header.csv");
+        File.WriteAllText(oneHeader, "Amounts\nA;1,5\nB;2,5\n");
+        Check(WorkbookLoader.Load(oneHeader).Source!.Csv!.Separator == ';', "separator found below a one-column header");
+
         string tab = Path.Combine(work, "tab.csv");
         File.WriteAllText(tab, "a\tb\tc\n1\t2\t3\n");
         Check(WorkbookLoader.Load(tab).Source!.Csv!.Separator == '\t' &&
@@ -92,6 +110,7 @@ internal static class FileAndColumnChecks
         sheet.ColumnWidths[1] = 30;
         Worksheet sparse = book.AddWorksheet("Sparse");
         sparse.Cell(3, 2).Value = "B3 only";
+        sparse.Cell(5, 2).Formula = "Data!B3"; // points into the sheet where a row is deleted below
         using (var stream = File.Create(source)) new XlsxWorkbookWriter().WriteAsync(book, stream).GetAwaiter().GetResult();
 
         WorkbookData loaded = WorkbookLoader.Load(source);
@@ -113,6 +132,7 @@ internal static class FileAndColumnChecks
         Check(result.MergedRanges.Any(range => range.ToString() == "D1:E1"), "merged cells kept");
         Check(result.ColumnWidths.TryGetValue(1, out double width) && Math.Abs(width - 30) < 0.01, "column width kept");
         Check((string?)Read(saved).Worksheets[1].Cell(3, 2).Value == "B3 only", "second sheet in place");
+        Check(Read(saved).Worksheets[1].Cell(5, 2).Formula == "Data!B3", "formula into another sheet kept while nothing moved");
 
         // Deleting a row moves the formatting with the cells; formulas become values so they don't point wrong.
         var grid = (DataGrid)window.FindName("TableGrid");
@@ -124,6 +144,7 @@ internal static class FileAndColumnChecks
         Check(result.Cell(1, 1).Style.Font.Bold && result.Cell(2, 2).Style.NumberFormat == "0.00", "formatting kept after a delete");
         Check(result.Cell(3, 2).Formula is null && !result.Cells.Any(cell => cell.Row == 4 && cell.Value is not null), "formula row moved up and saved as a value");
         Check(result.MergedRanges.Any(range => range.ToString() == "D1:E1"), "merge outside the change kept");
+        Check(Read(saved).Worksheets[1].Cell(5, 2).Formula is null, "a formula into a sheet whose rows moved is not kept");
 
         // Converting to LibreOffice Calc keeps the formatting as well.
         string ods = Path.Combine(work, "converted.ods");
@@ -213,5 +234,29 @@ internal static class FileAndColumnChecks
         restored.ApplyWorkbook(WorkbookLoader.Load(path), path); // discards the recovered edits without asking
         restored.Close();
         Check(JsonSerializer.Serialize(new CsvFormat(';', 1252, false, "\n")).Contains("\";\""), "CSV format serializes");
+    }
+
+    /// <summary>
+    /// Runs <paramref name="action"/> and closes the first dialog it opens (such as a notice). The check is queued
+    /// on the dispatcher, so it runs inside the dialog's own message loop once the dialog is up.
+    /// </summary>
+    private static void AutoCloseDialogs(Window owner, Action action)
+    {
+        int tries = 0;
+        bool done = false;
+        void Poll()
+        {
+            if (done) return;
+            if (owner.OwnedWindows.OfType<Window>().FirstOrDefault(window => window.IsVisible) is Window dialog)
+            {
+                done = true;
+                dialog.Close();
+            }
+            else if (++tries < 1000) owner.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, Poll);
+        }
+        owner.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, Poll);
+        try { action(); }
+        finally { done = true; }
+        if (tries >= 1000) throw new Exception("Files and columns: the expected dialog did not appear.");
     }
 }

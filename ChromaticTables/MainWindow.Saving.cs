@@ -190,11 +190,33 @@ public partial class MainWindow
     private bool WriteCsvCopy(string path, IReadOnlyList<string> columns, IEnumerable<DataRowView> rows, DataRow? header)
     {
         CsvFormat format = CurrentCsvFormat;
+        // A Windows code page holds only some characters; others would quietly become look-alikes or "?".
+        bool unicode = format.CodePage is 65001 or 1200 or 1201;
+        if (!unicode && !CanEncode(format, columns, rows, header))
+        {
+            new ErrorDialog(this, $"Some text can't be stored in this file's encoding ({format.Encoding.WebName}), " +
+                                  "so it is saved as UTF-8 instead, which keeps every character.").ShowDialog();
+            format = format with { CodePage = 65001, ByteOrderMark = true };
+        }
         return WriteNewFile(path, stream =>
         {
             using var writer = new StreamWriter(stream, format.Encoding, leaveOpen: true);
             TableViewData.WriteCsv(writer, columns, rows, header, format.Separator, format.NewLine);
         });
+    }
+
+    private static bool CanEncode(CsvFormat format, IReadOnlyList<string> columns, IEnumerable<DataRowView> rows, DataRow? header)
+    {
+        var strict = Encoding.GetEncoding(format.CodePage, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+        try
+        {
+            IEnumerable<string> cells = rows.SelectMany(row => columns.Select(column => Convert.ToString(row[column], CultureInfo.CurrentCulture)))
+                .Concat(header is null ? [] : columns.Select(column => Convert.ToString(header[column], CultureInfo.CurrentCulture)))
+                .OfType<string>();
+            foreach (string cell in cells) strict.GetByteCount(cell);
+            return true;
+        }
+        catch (EncoderFallbackException) { return false; }
     }
 
     /// <summary>
