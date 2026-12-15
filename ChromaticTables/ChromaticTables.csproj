@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <Compile Include="..\ChromaticEditor\Themes.cs" Link="Themes.cs" />
+    <Compile Include="..\ChromaticEditor\RecentFiles.cs" Link="RecentFiles.cs" />
+    <Compile Include="..\ChromaticEditor\RecoveryStore.cs" Link="RecoveryStore.cs" />
     <PackageReference Include="ExcelDataReader" Version="3.9.0" />
     <PackageReference Include="ExcelNumberFormat" Version="1.2.0" />
     <PackageReference Include="Reglet.Ods" Version="1.13.1" />

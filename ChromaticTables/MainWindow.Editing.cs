@@ -36,7 +36,8 @@ public partial class MainWindow
         EditStatus.Text = editedSheets.Count > 0 ? "UNSAVED EDITS"
             : saveTarget is not null ? $"SAVED TO {Path.GetFileName(saveTarget.Path)}" : "EDITABLE COPY";
         EditStatus.ToolTip = saveTarget is null ? null : $"Ctrl+S saves to {saveTarget.Path}";
-        Title = $"{Path.GetFileName(filePath)}{(editedSheets.Count > 0 ? " *" : "")} - Chromatic Tables";
+        Title = $"{DisplayName}{(editedSheets.Count > 0 ? " *" : "")} - Chromatic Tables";
+        NoteEditsForRecovery();
     }
 
     private void FreezeCheck_Click(object sender, RoutedEventArgs e)
@@ -69,9 +70,10 @@ public partial class MainWindow
         }
     }
 
-    private Dictionary<string, SheetViewState> LoadViewSettings(string path)
+    private Dictionary<string, SheetViewState> LoadViewSettings(string? path)
     {
         canSaveViewSettings = true;
+        if (path is null) return [];
         try { return ViewSettingsStore.Load(viewSettingsDirectory, path); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or
                                    InvalidDataException or ArgumentException or SecurityException)
@@ -102,16 +104,16 @@ public partial class MainWindow
     {
         var columns = sheet.Table.Columns.Cast<DataColumn>().Select(column => column.ColumnName).ToHashSet();
         bool changed = state.HiddenColumns.RemoveWhere(column => !columns.Contains(column)) > 0;
-        string[] missingWidths = state.ColumnWidths.Keys.Where(column => !columns.Contains(column)).ToArray();
-        changed |= missingWidths.Length > 0;
-        foreach (string column in missingWidths)
+        // Widths and column order of missing columns are dropped without a warning: nothing visible changes
+        // (a saved new table, for example, loses its empty columns).
+        foreach (string column in state.ColumnWidths.Keys.Where(column => !columns.Contains(column)).ToArray())
             state.ColumnWidths.Remove(column);
+        state.ColumnOrder.RemoveAll(column => !columns.Contains(column));
         int previousSortCount = state.SortCriteria.Count;
         state.SortCriteria = state.SortCriteria
             .Where(item => columns.Contains(item.ColumnName))
             .DistinctBy(item => item.ColumnName).ToList();
         changed |= previousSortCount != state.SortCriteria.Count;
-        changed |= state.ColumnOrder.RemoveAll(column => !columns.Contains(column)) > 0;
         changed |= state.Filters.RemoveAll(filter =>
             filter.ColumnName is not null && !columns.Contains(filter.ColumnName)) > 0;
         if (sheet.Table.Rows.Count == 0 && state.FirstRowIsHeader)

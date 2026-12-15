@@ -253,12 +253,16 @@ public partial class MainWindow
         menu.Items.Add(MenuItemFor("Insert row below", () => InsertRow(below: true)));
         menu.Items.Add(MenuItemFor("Add row at the end", () => InsertRow(below: true, atEnd: true)));
         menu.Items.Add(new Separator());
+        menu.Items.Add(MenuItemFor("Insert column left", () => InsertColumn(null, right: false)));
+        menu.Items.Add(MenuItemFor("Insert column right", () => InsertColumn(null, right: true)));
         menu.Items.Add(MenuItemFor("Add column at the end", () => AddColumn()));
         menu.IsOpen = true;
     }
 
     private void InsertRowAbove_Click(object sender, RoutedEventArgs e) => InsertRow(below: false);
     private void InsertRowBelow_Click(object sender, RoutedEventArgs e) => InsertRow(below: true);
+    private void InsertColumnLeft_Click(object sender, RoutedEventArgs e) => InsertColumn(null, right: false);
+    private void InsertColumnRight_Click(object sender, RoutedEventArgs e) => InsertColumn(null, right: true);
 
     /// <summary>Inserts an empty row next to the current cell's row, or at the end of the sheet.</summary>
     internal DataRow? InsertRow(bool below, bool atEnd = false)
@@ -285,10 +289,20 @@ public partial class MainWindow
             return null;
         DataColumn column = history.AddColumn(NextColumnName(sheet.Table));
         RefreshAfterDataChange(sheet, columnsChanged: true);
-        if (TableGrid.Columns.FirstOrDefault(item => item.SortMemberPath == column.ColumnName) is DataGridColumn added)
-            TableGrid.ScrollIntoView(currentRows.FirstOrDefault(), added);
+        ShowNewColumn(column);
         return column;
     }
+
+    /// <summary>
+    /// Selects the first cell of a new column once the grid has laid it out. Waits, because a quick undo may
+    /// remove the column first, and the grid fails when asked to scroll to a column it no longer has.
+    /// </summary>
+    private void ShowNewColumn(DataColumn column) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+    {
+        if (TableGrid.Columns.FirstOrDefault(item => item.SortMemberPath == column.ColumnName) is DataGridColumn added &&
+            ReferenceEquals(column.Table, displayedSheet?.Table) && currentRows.Count > 0)
+            SelectCell(currentRows[0], added);
+    });
 
     // ---- Column width and order -------------------------------------------------------------------------
 

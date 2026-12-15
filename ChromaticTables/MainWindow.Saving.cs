@@ -46,11 +46,11 @@ public partial class MainWindow
     /// <summary>Ctrl+Shift+S: asks for a file and a format, then saves. Replacing a file is confirmed first.</summary>
     internal bool SaveAs()
     {
-        if (workbook is null || filePath is null || SheetChoice.SelectedItem is not SheetData sheet ||
-            !CommitGridEdits())
+        if (workbook is null || SheetChoice.SelectedItem is not SheetData sheet || !CommitGridEdits())
             return false;
-        string suggested = saveTarget?.Path ?? filePath;
-        SaveFormat format = saveTarget?.Format ?? WorkbookExport.FormatFor(filePath) ?? SaveFormat.Xlsx;
+        string suggested = saveTarget?.Path ?? filePath ??
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Untitled.xlsx");
+        SaveFormat format = saveTarget?.Format ?? WorkbookExport.FormatFor(suggested) ?? SaveFormat.Xlsx;
         var dialog = new SaveFileDialog
         {
             Title = "Save as",
@@ -75,8 +75,11 @@ public partial class MainWindow
                 return false;
         }
         if (chosen != SaveFormat.Csv && IsOpenedFile(path) &&
-            !ConfirmReplace(path, $"{Path.GetFileName(path)} is the file you opened. Only cell values are saved, as they " +
-                                  "are shown here: formulas, formatting, merged cells, column widths and charts in it will be lost."))
+            !ConfirmReplace(path, $"{Path.GetFileName(path)} is the file you opened. " + (workbook.Source?.Bytes is null
+                ? "Only cell values are saved, as they are shown here: formulas, formatting, merged cells and column widths in it will be lost."
+                : "Formatting, column widths, merged cells and images are kept, and so are formulas, except in sheets where " +
+                  "you inserted or deleted rows or columns: there their last values are saved. Charts, comments, " +
+                  "conditional formatting and other features this app does not show are not kept.")))
             return false;
         return SaveTo(path, chosen, chosen == SaveFormat.Csv ? sheet : null);
     }
@@ -94,15 +97,43 @@ public partial class MainWindow
         {
             IReadOnlyList<SheetData> sheets = workbook.Sheets;
             CultureInfo culture = CultureInfo.CurrentCulture;
+            WorkbookSource? source = workbook.Source;
+            string? formattingProblem = null;
             if (!WriteNewFile(path, stream =>
-                    Task.Run(() => WorkbookExport.WriteAsync(sheets, stream, culture, format)).GetAwaiter().GetResult()))
+                {
+                    byte[] data;
+                    try { data = Write(source); }
+                    // The original is read again by another library than the one that opened it. If that fails
+                    // for any reason, the values must still be saved.
+                    catch (Exception ex) when (source?.Bytes is not null && ex is not OutOfMemoryException)
+                    {
+                        formattingProblem = ex.Message;
+                        data = Write(null);
+                    }
+                    stream.Write(data);
+                }))
                 return false;
+            if (formattingProblem is not null)
+                new ErrorDialog(this, "The file was saved with your values, but the original file's formatting could not be " +
+                                      $"carried over:\n{formattingProblem}").ShowDialog();
             editedSheets.Clear();
+
+            byte[] Write(WorkbookSource? original)
+            {
+                using var buffer = new MemoryStream();
+                Task.Run(() => WorkbookExport.WriteAsync(sheets, buffer, culture, format, original)).GetAwaiter().GetResult();
+                return buffer.ToArray();
+            }
         }
         saveTarget = new SaveTarget(Path.GetFullPath(path), format, format == SaveFormat.Csv ? csvSheet : null);
+        if (filePath is null) filePath = saveTarget.Path; // a new table is now this file
+        AddRecentFile(path);
         UpdateEditStatus();
         return true;
     }
+
+    /// <summary>CSV files are written the way the opened CSV was; otherwise as Excel expects in the user's language.</summary>
+    private CsvFormat CurrentCsvFormat => workbook?.Source?.Csv ?? CsvFormat.Default(CultureInfo.CurrentCulture);
 
     private bool IsOpenedFile(string path) => filePath is not null &&
         string.Equals(Path.GetFullPath(path), Path.GetFullPath(filePath), StringComparison.OrdinalIgnoreCase);
@@ -119,7 +150,7 @@ public partial class MainWindow
         {
             string sheets = string.Join(", ", editedSheets.Select(sheet => sheet.Name));
             int choice = ThemedDialog.Show(this, ApplyDialogTheme, "Unsaved changes",
-                $"Do you want to save your changes to {Path.GetFileName(filePath)}?\n\nUnsaved edits in: {sheets}.",
+                $"Do you want to save your changes to {DisplayName}?\n\nUnsaved edits in: {sheets}.",
                 null, "Cancel", "Don't save", "Save");
             if (choice == 1) return true;
             if (choice != 2 || !Save()) return false;
@@ -139,6 +170,7 @@ public partial class MainWindow
             e.Cancel = true;
             return;
         }
+        CloseRecovery();
         SaveCurrentViewSettings();
     }
 
@@ -155,12 +187,15 @@ public partial class MainWindow
         return false;
     }
 
-    private bool WriteCsvCopy(string path, IReadOnlyList<string> columns, IEnumerable<DataRowView> rows, DataRow? header) =>
-        WriteNewFile(path, stream =>
+    private bool WriteCsvCopy(string path, IReadOnlyList<string> columns, IEnumerable<DataRowView> rows, DataRow? header)
+    {
+        CsvFormat format = CurrentCsvFormat;
+        return WriteNewFile(path, stream =>
         {
-            using var writer = new StreamWriter(stream, new UTF8Encoding(true), leaveOpen: true);
-            TableViewData.WriteCsv(writer, columns, rows, header);
+            using var writer = new StreamWriter(stream, format.Encoding, leaveOpen: true);
+            TableViewData.WriteCsv(writer, columns, rows, header, format.Separator, format.NewLine);
         });
+    }
 
     /// <summary>
     /// Writes to a temporary file next to <paramref name="path"/> and then moves it into place, so a failed save

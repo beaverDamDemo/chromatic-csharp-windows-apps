@@ -9,7 +9,7 @@ using Reglet;
 namespace ChromaticTables;
 
 public sealed record SheetData(string Name, DataTable Table, bool FormattingIncomplete = false);
-public sealed record WorkbookData(IReadOnlyList<SheetData> Sheets);
+public sealed record WorkbookData(IReadOnlyList<SheetData> Sheets, WorkbookSource? Source = null);
 
 public static class WorkbookLoader
 {
@@ -19,21 +19,86 @@ public static class WorkbookLoader
 
     public static WorkbookData Load(string path)
     {
-        string extension = Path.GetExtension(path).ToLowerInvariant();
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        return extension switch
+        SaveFormat format = WorkbookExport.FormatFor(path) ?? throw new NotSupportedException("Choose a .csv, .xlsx, or .ods file.");
+        byte[] bytes;
+        using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         {
-            ".csv" => ReadExcelOrCsv(stream, csv: true, Path.GetFileName(path)),
-            ".xlsx" => ReadExcelOrCsv(stream, csv: false, Path.GetFileName(path)),
-            ".ods" => ReadOds(stream),
-            _ => throw new NotSupportedException("Choose a .csv, .xlsx, or .ods file.")
+            // Spreadsheets are kept in memory so a save can carry over their formatting; the size limit below
+            // applies to cells, so this only refuses files no table here could show anyway.
+            if (file.Length > 256L * 1024 * 1024) throw SizeLimit();
+            var buffer = new MemoryStream();
+            file.CopyTo(buffer);
+            bytes = buffer.ToArray();
+        }
+        using var stream = new MemoryStream(bytes, writable: false);
+        WorkbookData loaded = format switch
+        {
+            SaveFormat.Csv => ReadExcelOrCsv(stream, csv: true, Path.GetFileName(path), DetectCsvFormat(bytes)),
+            SaveFormat.Xlsx => ReadExcelOrCsv(stream, csv: false, Path.GetFileName(path)),
+            _ => ReadOds(stream)
+        };
+        foreach (SheetData sheet in loaded.Sheets) SourcePositions.Attach(sheet.Table);
+        return loaded with { Source = format == SaveFormat.Csv ? loaded.Source : new WorkbookSource(format, bytes) };
+    }
+
+    /// <summary>
+    /// The separator (the most common of , ; tab | in the first line, outside quotes), the encoding (from the
+    /// byte order mark, else UTF-8 when the bytes are valid UTF-8, else the Windows code page of the user's
+    /// language) and the line break. Reading uses the same choices, so a save writes the file back the same way.
+    /// </summary>
+    internal static CsvFormat DetectCsvFormat(byte[] bytes)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        int codePage;
+        bool bom = true;
+        int skip = 0;
+        if (bytes is [0xEF, 0xBB, 0xBF, ..]) (codePage, skip) = (65001, 3);
+        else if (bytes is [0xFF, 0xFE, ..]) (codePage, skip) = (1200, 2);
+        else if (bytes is [0xFE, 0xFF, ..]) (codePage, skip) = (1201, 2);
+        else
+        {
+            bom = false;
+            try
+            {
+                new UTF8Encoding(false, throwOnInvalidBytes: true).GetCharCount(bytes);
+                codePage = 65001;
+            }
+            catch (DecoderFallbackException)
+            {
+                codePage = CultureInfo.CurrentCulture.TextInfo.ANSICodePage;
+            }
+        }
+        var format = new CsvFormat(',', codePage, bom, "\r\n");
+        string text = format.Encoding.GetString(bytes, skip, Math.Min(bytes.Length - skip, 64 * 1024));
+
+        var counts = CsvFormat.Separators.ToDictionary(separator => separator, _ => 0);
+        bool quoted = false;
+        int index = 0;
+        for (; index < text.Length; index++)
+        {
+            char ch = text[index];
+            if (ch == '"') quoted = !quoted;
+            else if (!quoted && (ch == '\r' || ch == '\n')) break;
+            else if (!quoted && counts.ContainsKey(ch)) counts[ch]++;
+        }
+        char best = CsvFormat.Separators.OrderByDescending(separator => counts[separator]).First();
+        int newLine = text.IndexOf('\n');
+        return format with
+        {
+            Separator = counts[best] > 0 ? best : ',',
+            NewLine = newLine > 0 && text[newLine - 1] == '\r' || newLine < 0 ? "\r\n" : "\n"
         };
     }
 
-    private static WorkbookData ReadExcelOrCsv(Stream stream, bool csv, string fileName)
+    private static WorkbookData ReadExcelOrCsv(Stream stream, bool csv, string fileName, CsvFormat? csvFormat = null)
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         var options = new ExcelReaderConfiguration { TrimWhiteSpace = false };
+        if (csvFormat is not null)
+        {
+            options.AutodetectSeparators = [csvFormat.Separator];
+            options.FallbackEncoding = csvFormat.Encoding;
+        }
         using IExcelDataReader reader = csv
             ? ExcelReaderFactory.CreateCsvReader(stream, options)
             : ExcelReaderFactory.CreateOpenXmlReader(stream, options);
@@ -63,7 +128,7 @@ public static class WorkbookLoader
             }
             AddSheet(sheets, new SheetData(csv ? fileName : reader.Name, builder.Table, formattingIncomplete));
         } while (!csv && reader.NextResult());
-        return new WorkbookData(sheets);
+        return new WorkbookData(sheets, csvFormat is null ? null : new WorkbookSource(SaveFormat.Csv, Csv: csvFormat));
     }
 
     private static string FormatValue(IExcelDataReader reader, int column, object value, bool csv,

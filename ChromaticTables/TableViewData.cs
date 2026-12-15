@@ -68,7 +68,7 @@ public static class TableViewData
     }
 
     public static void WriteCsv(TextWriter writer, IReadOnlyList<string> columns,
-        IEnumerable<DataRowView> rows, DataRow? header = null)
+        IEnumerable<DataRowView> rows, DataRow? header = null, char separator = ',', string newLine = "\r\n")
     {
         ArgumentNullException.ThrowIfNull(writer);
         if (header is not null)
@@ -76,22 +76,32 @@ public static class TableViewData
         foreach (DataRowView row in rows)
             WriteRow(columns.Select(column => Convert.ToString(row[column], CultureInfo.CurrentCulture) ?? ""));
 
-        void WriteRow(IEnumerable<string> cells)
+        void WriteRow(IEnumerable<string> cells) => WriteDelimitedRow(writer, cells, separator, newLine);
+    }
+
+    /// <summary>Tab-separated text, as Excel puts on the clipboard; cells with tabs, quotes or line breaks are quoted.</summary>
+    public static string ToTabSeparated(IEnumerable<IEnumerable<string>> rows)
+    {
+        var writer = new StringWriter(CultureInfo.InvariantCulture);
+        foreach (IEnumerable<string> row in rows) WriteDelimitedRow(writer, row, '\t', "\r\n");
+        return writer.ToString();
+    }
+
+    private static void WriteDelimitedRow(TextWriter writer, IEnumerable<string> cells, char separator, string newLine)
+    {
+        bool first = true;
+        foreach (string cell in cells)
         {
-            bool first = true;
-            foreach (string cell in cells)
+            if (!first) writer.Write(separator);
+            first = false;
+            if (cell.IndexOfAny([separator, '"', '\r', '\n']) >= 0)
             {
-                if (!first) writer.Write(',');
-                first = false;
-                if (cell.IndexOfAny([',', '"', '\r', '\n']) >= 0)
-                {
-                    writer.Write('"');
-                    writer.Write(cell.Replace("\"", "\"\""));
-                    writer.Write('"');
-                }
-                else writer.Write(cell);
+                writer.Write('"');
+                writer.Write(cell.Replace("\"", "\"\""));
+                writer.Write('"');
             }
-            writer.Write("\r\n");
+            else writer.Write(cell);
         }
+        writer.Write(newLine);
     }
 }

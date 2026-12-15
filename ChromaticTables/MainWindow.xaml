@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Chromatic Tables" Height="740" Width="1100" MinWidth="650" MinHeight="450" Icon="Assets\ChromaticTables.ico"
         Background="{DynamicResource ShellBackground}" Foreground="{DynamicResource ShellForeground}" FontFamily="Segoe UI"
-        PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing">
+        PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing"
+        AllowDrop="True" PreviewDragOver="Window_PreviewDragOver" PreviewDrop="Window_PreviewDrop">
     <Window.Resources>
         <SolidColorBrush x:Key="ShellBackground" Color="#FFF9D8"/>
         <SolidColorBrush x:Key="ShellForeground" Color="#242138"/>
@@ -69,8 +70,9 @@
             <Setter Property="BorderBrush" Value="#5C5372"/>
             <Setter Property="BorderThickness" Value="0,0,1,1"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="ToolTip" Value="Click to sort; the most recently clicked column sorts first. Ctrl+click or Shift+click to select columns. Right-click to hide, filter or delete."/>
+            <Setter Property="ToolTip" Value="Click to sort; the most recently clicked column sorts first. Ctrl+click, Shift+click or Ctrl+drag to select columns. Right-click to insert, delete, hide or filter."/>
             <EventSetter Event="Click" Handler="TableGrid_ColumnHeader_Click"/>
+            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="TableGrid_ColumnHeader_MouseDown"/>
             <EventSetter Event="MouseRightButtonUp" Handler="TableGrid_ColumnHeader_RightClick"/>
             <Style.Triggers>
                 <Trigger Property="SortDirection" Value="Ascending">
@@ -147,9 +149,17 @@
             <Border Style="{StaticResource ToolbarGroup}">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="FILE" Style="{StaticResource GroupLabel}"/>
-                    <Button x:Name="OpenButton" ToolTip="Open file (Ctrl+O)"
-                            AutomationProperties.Name="Open file" Style="{StaticResource PrimaryButton}" Click="Open_Click">
+                    <Button x:Name="NewButton" ToolTip="New empty table (Ctrl+N)"
+                            AutomationProperties.Name="New table" Style="{StaticResource ToolbarButton}" Click="New_Click">
+                        <Path Style="{StaticResource ToolbarIcon}" Data="M 3,1 L 11,1 15,5 15,17 3,17 Z M 11,1 L 11,5 15,5 M 9,8 L 9,14 M 6,11 L 12,11"/>
+                    </Button>
+                    <Button x:Name="OpenButton" ToolTip="Open file (Ctrl+O). You can also drop a file on the window."
+                            AutomationProperties.Name="Open file" Style="{StaticResource PrimaryButton}" Margin="0" Click="Open_Click">
                         <Path Style="{StaticResource ToolbarIcon}" Data="M 1,4 L 7,4 9,6 17,6 17,15 1,15 Z M 1,8 L 17,8"/>
+                    </Button>
+                    <Button x:Name="RecentButton" ToolTip="Recent files" AutomationProperties.Name="Recent files"
+                            Style="{StaticResource PrimaryButton}" Padding="3,5" IsEnabled="False" Click="Recent_Click">
+                        <Path Style="{StaticResource ToolbarIcon}" Width="9" Data="M 1,6 L 5,10 9,6"/>
                     </Button>
                     <Button x:Name="SaveButton"
                             ToolTip="Save (Ctrl+S). The first time, asks where to save and in which format."
@@ -363,6 +373,8 @@
                             <Separator/>
                             <MenuItem Header="Insert row above" Click="InsertRowAbove_Click"/>
                             <MenuItem Header="Insert row below" Click="InsertRowBelow_Click"/>
+                            <MenuItem Header="Insert column left" Click="InsertColumnLeft_Click"/>
+                            <MenuItem Header="Insert column right" Click="InsertColumnRight_Click"/>
                             <MenuItem x:Name="DeleteRowsMenuItem" Header="Delete selected rows" InputGestureText="Delete" Click="DeleteRows_Click"/>
                             <MenuItem x:Name="DeleteColumnsMenuItem" Header="Delete selected columns" Click="DeleteColumns_Click"/>
                         </ContextMenu>

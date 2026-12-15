@@ -161,6 +161,11 @@ public partial class MainWindow
                 }));
             menu.Items.Add(MenuItemFor("Delete this column", () => DeleteColumns([column], confirm: true)));
         }
+        if (selectedColumns.Count > 0)
+            menu.Items.Add(MenuItemFor(selectedColumns.Count == 1 ? "Copy selected column" : $"Copy {selectedColumns.Count} selected columns",
+                CopySelectedColumns));
+        menu.Items.Add(MenuItemFor("Insert column left", () => InsertColumn(column, right: false)));
+        menu.Items.Add(MenuItemFor("Insert column right", () => InsertColumn(column, right: true)));
         menu.Items.Add(new Separator());
         menu.Items.Add(MenuItemFor("Filter by values...", () => ShowValueFilter(sheet, columnName)));
         menu.Items.Add(new Separator());

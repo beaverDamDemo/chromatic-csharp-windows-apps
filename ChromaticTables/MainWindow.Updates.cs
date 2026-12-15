@@ -12,6 +12,10 @@ public partial class MainWindow
     private async void RunStartupTasks(object? sender, RoutedEventArgs e)
     {
         ShortcutSetup.OfferChoice(this, "Chromatic Tables", ApplyDialogTheme);
+        bool restored = OfferRecovery();
+        string[] args = Environment.GetCommandLineArgs();
+        if (args.Length > 2) new ErrorDialog(this, "Open one file at a time.").ShowDialog();
+        else if (args.Length == 2 && (!restored || ConfirmDiscardEdits())) await OpenFileAsync(args[1]);
         await Updates.CheckInBackgroundAsync();
     }
 

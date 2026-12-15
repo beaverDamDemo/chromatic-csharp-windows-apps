@@ -28,23 +28,43 @@ public partial class MainWindow : Window
     private readonly Dictionary<SheetData, SheetViewState> sheetViewStates = [];
     private readonly HashSet<SheetData> editedSheets = [];
 
-    public MainWindow() : this(ViewSettingsStore.DefaultDirectory, Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ChromaticTables", "theme.txt"))
+    private static readonly string AppDataDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ChromaticTables");
+
+    public MainWindow() : this(ViewSettingsStore.DefaultDirectory, Path.Combine(AppDataDirectory, "theme.txt"))
     {
+        InitializeRecentFiles(Path.Combine(AppDataDirectory, "recent.json"));
+        InitializeRecovery(Path.Combine(AppDataDirectory, "recovery"));
         Loaded += RunStartupTasks;
     }
 
+    /// <summary>Used by tests: no recent files list, no recovery copies and no command line.</summary>
     internal MainWindow(string settingsDirectory, string? themePath = null)
     {
         viewSettingsDirectory = settingsDirectory;
         this.themePath = themePath;
         InitializeComponent();
         LoadTheme();
-        string[] args = Environment.GetCommandLineArgs();
-        if (args.Length == 2)
-            Loaded += async (_, _) => await OpenFileAsync(args[1]);
-        else if (args.Length > 2)
-            Loaded += (_, _) => new ErrorDialog(this, "Open one file at a time.").ShowDialog();
+        TableGrid.MouseMove += TableGrid_MouseMove;
+        TableGrid.MouseLeftButtonUp += TableGrid_MouseLeftButtonUp;
+        TableGrid.LostMouseCapture += (_, _) => EndColumnDrag();
+    }
+
+    /// <summary>The window's file name, or "Untitled" for a new table that was never saved.</summary>
+    private string DisplayName => filePath is null ? "Untitled" : Path.GetFileName(filePath);
+
+    private void New_Click(object sender, RoutedEventArgs e) => NewTable();
+
+    /// <summary>Ctrl+N: an empty sheet of 8 columns and 30 rows; Save asks where to put it.</summary>
+    internal void NewTable()
+    {
+        if (loading || !ConfirmDiscardEdits()) return;
+        var table = new DataTable();
+        for (int c = 0; c < 8; c++) table.Columns.Add(WorkbookLoader.ColumnName(c), typeof(string)).DefaultValue = "";
+        for (int r = 0; r < 30; r++) table.Rows.Add(table.NewRow());
+        ApplyWorkbook(new WorkbookData([new SheetData("Sheet1", table)]), null);
+        if (VisibleColumns().FirstOrDefault() is DataGridColumn first && currentRows.Count > 0) SelectCell(currentRows[0], first);
+        TableGrid.Focus();
     }
 
     private async void Open_Click(object sender, RoutedEventArgs e)
@@ -59,6 +79,30 @@ public partial class MainWindow : Window
         await OpenFileAsync(dialog.FileName);
     }
 
+    private static bool CanOpen(string path) => WorkbookExport.FormatFor(path) is not null;
+
+    private void Window_PreviewDragOver(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        e.Effects = !loading && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files && CanOpen(files[0])
+            ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void Window_PreviewDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+        e.Handled = true;
+        if (loading) return;
+        if (files.Length != 1 || !CanOpen(files[0]))
+        {
+            new ErrorDialog(this, "Drop one .csv, .xlsx or .ods file to open it.").ShowDialog();
+            return;
+        }
+        if (!ConfirmDiscardEdits()) return;
+        await OpenFileAsync(files[0]);
+    }
+
     private async Task OpenFileAsync(string path)
     {
         loading = true;
@@ -68,7 +112,8 @@ public partial class MainWindow : Window
         {
             WorkbookData loaded = await Task.Run(() => WorkbookLoader.Load(path));
             if (loaded.Sheets.Count == 0) throw new InvalidDataException("This file has no worksheets to display.");
-            ApplyWorkbook(loaded, path);
+            ApplyWorkbook(loaded, Path.GetFullPath(path));
+            AddRecentFile(path);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException or
                                    FormatException or ArgumentException or SecurityException or XmlException or
@@ -84,7 +129,7 @@ public partial class MainWindow : Window
         }
     }
 
-    internal void ApplyWorkbook(WorkbookData loaded, string path)
+    internal void ApplyWorkbook(WorkbookData loaded, string? path)
     {
         SaveCurrentViewSettings();
         Dictionary<string, SheetViewState> savedViews = LoadViewSettings(path);
@@ -231,7 +276,7 @@ public partial class MainWindow : Window
         TableGrid.ItemsSource = currentRows;
         UpdateFilterChips(sheet, state);
         string warning = sheet.FormattingIncomplete ? "  |  Some number formats are not supported." : "";
-        StatusText.Text = $"{Path.GetFileName(filePath)}  |  {currentRows.Count:N0} of " +
+        StatusText.Text = $"{DisplayName}  |  {currentRows.Count:N0} of " +
             $"{sheet.Table.Rows.Count - (state.FirstRowIsHeader && sheet.Table.Rows.Count > 0 ? 1 : 0):N0} rows  |  " +
             $"{sheet.Table.Columns.Count:N0} columns{warning}";
         StatusText.ToolTip = StatusText.Text;
@@ -277,12 +322,6 @@ public partial class MainWindow : Window
 
         e.Handled = true;
         if (HeaderWasDragged) return; // the user dragged the column to a new place; that isn't a sort click
-        ModifierKeys modifiers = Keyboard.Modifiers;
-        if (modifiers.HasFlag(ModifierKeys.Control) || modifiers.HasFlag(ModifierKeys.Shift))
-        {
-            SelectColumnFromHeader(column, modifiers);
-            return;
-        }
         if (!CommitGridEdits()) return;
         ClearColumnSelection();
         SheetViewState state = GetSheetViewState(sheet);
@@ -385,6 +424,11 @@ public partial class MainWindow : Window
 
     private void Copy_Click(object sender, RoutedEventArgs e)
     {
+        if (selectedColumns.Count > 0)
+        {
+            CopySelectedColumns();
+            return;
+        }
         try
         {
             if (ApplicationCommands.Copy.CanExecute(null, TableGrid))
@@ -398,7 +442,7 @@ public partial class MainWindow : Window
 
     private void Export_Click(object sender, RoutedEventArgs e)
     {
-        if (SheetChoice.SelectedItem is not SheetData sheet || filePath is null) return;
+        if (SheetChoice.SelectedItem is not SheetData sheet) return;
         if (!CommitGridEdits()) return;
         UpdateSortView(sheet);
         string[] columns = VisibleColumnNames();
@@ -410,7 +454,7 @@ public partial class MainWindow : Window
         var dialog = new SaveFileDialog
         {
             Filter = "CSV files (*.csv)|*.csv",
-            FileName = Path.GetFileNameWithoutExtension(filePath) + "-view.csv",
+            FileName = Path.GetFileNameWithoutExtension(DisplayName) + "-view.csv",
             DefaultExt = ".csv",
             AddExtension = true,
             OverwritePrompt = true
@@ -447,7 +491,7 @@ public partial class MainWindow : Window
         string[] headers = names.Select(name => GetColumnHeader(sheet, state, name)).ToArray();
         double[] widths = visibleColumns.Select(column => Math.Max(1, column.ActualWidth)).ToArray();
         new PrintPreviewWindow(this, currentRows, names, headers, widths,
-            $"{Path.GetFileName(filePath)} - {sheet.Name}").ShowDialog();
+            $"{DisplayName} - {sheet.Name}").ShowDialog();
     }
 
     private void TableGrid_LoadingRow(object sender, DataGridRowEventArgs e)
@@ -466,6 +510,12 @@ public partial class MainWindow : Window
             Open_Click(sender, e);
             return;
         }
+        if (e.Key == Key.N && ctrl && NewButton.IsEnabled)
+        {
+            e.Handled = true;
+            NewTable();
+            return;
+        }
         if (displayedSheet is null) return;
         // In a text box (a cell being edited, or the filter and find boxes) these keys keep their text meaning.
         bool typing = Keyboard.FocusedElement is TextBox;
@@ -481,6 +531,7 @@ public partial class MainWindow : Window
             Key.Escape when selectedColumns.Count > 0 && !typing => ClearColumnSelection,
             Key.Delete when modifiers == ModifierKeys.None && selectedColumns.Count > 0 && !typing => () => DeleteSelectedColumns(),
             Key.Space when ctrl && !typing => SelectColumnsOfSelectedCells,
+            Key.C when ctrl && !typing && selectedColumns.Count > 0 => () => CopySelectedColumns(),
             Key.Z when ctrl && !typing => () => UndoOrRedo(undo: true),
             Key.Y when ctrl && !typing => () => UndoOrRedo(undo: false),
             Key.Z when modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && !typing => () => UndoOrRedo(undo: false),

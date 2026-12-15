@@ -67,6 +67,7 @@ internal static class PrintPaginatorChecks
                 FilterAndDeleteChecks.Run(directory);
                 EditToolsChecks.Run(directory);
                 ThemeChecks.Run(directory);
+                FileAndColumnChecks.Run(directory);
 
                 var viewerTable = new DataTable();
                 viewerTable.Columns.Add("A", typeof(string));

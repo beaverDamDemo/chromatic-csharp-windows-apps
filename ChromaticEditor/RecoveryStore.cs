@@ -39,11 +39,18 @@ public sealed class RecoveryStore : IDisposable
 
     public RecoveryDraft Read()
     {
+        RecoveryDraft draft = Read<RecoveryDraft>();
+        if (draft.Text is null) throw new InvalidDataException("The recovery draft has no text.");
+        return draft;
+    }
+
+    /// <summary>Reads a draft of any JSON-serializable type (Chromatic Tables keeps whole sheets).</summary>
+    public T Read<T>() where T : class
+    {
         try
         {
-            var draft = JsonSerializer.Deserialize<RecoveryDraft>(File.ReadAllText(SnapshotPath));
-            if (draft?.Text is null) throw new InvalidDataException("The recovery draft has no text.");
-            return draft;
+            return JsonSerializer.Deserialize<T>(File.ReadAllText(SnapshotPath)) ??
+                   throw new InvalidDataException("The recovery draft is empty.");
         }
         catch (JsonException ex)
         {
@@ -51,7 +58,9 @@ public sealed class RecoveryStore : IDisposable
         }
     }
 
-    public void Save(RecoveryDraft draft)
+    public void Save(RecoveryDraft draft) => Save<RecoveryDraft>(draft);
+
+    public void Save<T>(T draft)
     {
         string temporary = SnapshotPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -74,5 +83,14 @@ public sealed class RecoveryStore : IDisposable
     }
 
     public void Clear() => File.Delete(SnapshotPath);
-    public void Dispose() => ownership.Dispose();
+
+    public void Dispose()
+    {
+        ownership.Dispose();
+        // Without a draft the lock file is only clutter. Another window may take it in between; then it stays.
+        if (File.Exists(SnapshotPath)) return;
+        try { File.Delete(SnapshotPath + ".lock"); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
 }

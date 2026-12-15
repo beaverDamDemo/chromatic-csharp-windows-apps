@@ -49,6 +49,7 @@ internal sealed class TableHistory
     internal void Rebind(RowRef reference, DataRow newRow)
     {
         refs.Remove(reference.Row);
+        SourcePositions.Of(table)?.MoveRow(reference.Row, newRow);
         reference.Row = newRow;
         refs[newRow] = reference;
     }
@@ -76,10 +77,11 @@ internal sealed class TableHistory
         return created.Select(reference => reference.Row).ToArray();
     }
 
-    public DataColumn AddColumn(string name)
+    /// <summary>Adds an empty column at <paramref name="ordinal"/> in the table (default: at the end).</summary>
+    public DataColumn AddColumn(string name, int? ordinal = null)
     {
         var column = new DataColumn(name, typeof(string)) { DefaultValue = "" };
-        Run(new ColumnChange(table, column, table.Columns.Count));
+        Run(new ColumnChange(table, column, Math.Clamp(ordinal ?? table.Columns.Count, 0, table.Columns.Count)));
         return column;
     }
 
@@ -271,7 +273,8 @@ internal sealed class ColumnChange(DataTable table, DataColumn column, int ordin
 
 internal sealed class RemoveColumnsChange(DataTable table, IReadOnlyList<string> names) : TableChange
 {
-    private List<(string Name, int Ordinal, List<(RowRef Row, object Value)> Values)> saved = [];
+    // The same DataColumn objects are put back, so anything keyed by them (such as source positions) still works.
+    private List<(DataColumn Column, int Ordinal, List<(RowRef Row, object Value)> Values)> saved = [];
 
     public override string Name => names.Count == 1 ? "Delete column" : "Delete columns";
     public override bool AffectsColumns => true;
@@ -279,19 +282,18 @@ internal sealed class RemoveColumnsChange(DataTable table, IReadOnlyList<string>
     public override void Redo(TableHistory history)
     {
         saved = names.Where(table.Columns.Contains).Select(name => table.Columns[name]!).OrderBy(column => column.Ordinal)
-            .Select(column => (column.ColumnName, column.Ordinal, table.Rows.Cast<DataRow>()
+            .Select(column => (column, column.Ordinal, table.Rows.Cast<DataRow>()
                 // Empty cells need no restoring; a re-added column starts empty.
                 .Where(row => row[column] is not DBNull && !(row[column] is string { Length: 0 }))
                 .Select(row => (history.RefFor(row), row[column])).ToList()))
             .ToList();
-        foreach (var item in Enumerable.Reverse(saved)) table.Columns.Remove(item.Name);
+        foreach (var item in Enumerable.Reverse(saved)) table.Columns.Remove(item.Column);
     }
 
     public override void Undo(TableHistory history)
     {
-        foreach (var (name, ordinal, values) in saved)
+        foreach (var (column, ordinal, values) in saved)
         {
-            var column = new DataColumn(name, typeof(string)) { DefaultValue = "" };
             table.Columns.Add(column);
             column.SetOrdinal(Math.Min(ordinal, table.Columns.Count - 1));
             foreach (var (reference, value) in values)
