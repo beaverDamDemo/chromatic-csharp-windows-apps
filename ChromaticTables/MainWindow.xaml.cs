@@ -321,16 +321,28 @@ public partial class MainWindow : Window
             return;
 
         e.Handled = true;
-        if (HeaderWasDragged) return; // the user dragged the column to a new place; that isn't a sort click
+        // The header's own click selects the column; only its ⇅ button sorts.
+        if (e.OriginalSource is not Button)
+        {
+            SelectOnlyColumn(column);
+            return;
+        }
+        SortByColumn(sheet, column, direction: null);
+    }
+
+    /// <summary>
+    /// Makes <paramref name="column"/> the first sort key. Without a direction, a column already sorted ascending
+    /// turns descending, and any other turns ascending.
+    /// </summary>
+    internal void SortByColumn(SheetData sheet, DataGridColumn column, ListSortDirection? direction)
+    {
         if (!CommitGridEdits()) return;
-        ClearColumnSelection();
         SheetViewState state = GetSheetViewState(sheet);
         int existing = state.SortCriteria.FindIndex(criterion => criterion.ColumnName == column.SortMemberPath);
-        ListSortDirection direction = existing >= 0 &&
-                                      state.SortCriteria[existing].Direction == ListSortDirection.Ascending
+        direction ??= existing >= 0 && state.SortCriteria[existing].Direction == ListSortDirection.Ascending
             ? ListSortDirection.Descending : ListSortDirection.Ascending;
         if (existing >= 0) state.SortCriteria.RemoveAt(existing);
-        state.SortCriteria.Insert(0, new TableSortCriterion(column.SortMemberPath, direction));
+        state.SortCriteria.Insert(0, new TableSortCriterion(column.SortMemberPath, direction.Value));
         UpdateSortView(sheet);
     }
 

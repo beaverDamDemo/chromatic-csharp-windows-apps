@@ -20,8 +20,9 @@ public partial class MainWindow
 
     internal IReadOnlyList<string> SelectedColumnNames => selectedColumns.Select(column => column.SortMemberPath).ToArray();
 
-    // While Ctrl or Shift is held, pressing on a header selects columns and dragging across headers extends the
-    // selection. Without a modifier a header click sorts and a drag moves the column, as before.
+    // Pressing on a header selects its column and dragging across headers extends the selection, as in Excel.
+    // Ctrl adds to the selection, Shift selects from the anchor. Pressing on a column that is already selected
+    // is left to the grid, so the column can be dragged to a new place. Sorting has its own button in the header.
     private List<DataGridColumn>? dragBase;
     private DataGridColumn? dragAnchor, dragLast;
     private double dragHeaderY;
@@ -30,10 +31,13 @@ public partial class MainWindow
     {
         ModifierKeys modifiers = Keyboard.Modifiers;
         bool ctrl = modifiers.HasFlag(ModifierKeys.Control), shift = modifiers.HasFlag(ModifierKeys.Shift);
-        if (!(ctrl || shift) || sender is not DataGridColumnHeader { Column: DataGridColumn column } header ||
-            IsInside<Thumb>(e.OriginalSource as DependencyObject, header))
-            return; // the edge of a header resizes the column
-        e.Handled = true; // no sort click and no column move
+        if (sender is not DataGridColumnHeader { Column: DataGridColumn column } header ||
+            IsInside<Thumb>(e.OriginalSource as DependencyObject, header) || // the edge of a header resizes the column
+            IsSortButton(e.OriginalSource, header))
+            return;
+        if (!(ctrl || shift) && selectedColumns.Contains(column))
+            return; // a press on a selected column may start moving it; a plain click then selects only it
+        e.Handled = true; // no column move
         if (!CommitGridEdits()) return;
         DataGridColumn[] visible = VisibleColumns();
         if (shift && columnAnchor is not null && visible.Contains(columnAnchor))
@@ -98,6 +102,18 @@ public partial class MainWindow
         ExtendColumnDrag(column);
     }
 
+    // The header template's only Button is its sort button (the header itself is a ButtonBase, not a Button).
+    private static bool IsSortButton(object? source, DependencyObject header) =>
+        IsInside<Button>(source as DependencyObject, header);
+
+    /// <summary>A click on a header that the mouse-down handler let through: a selected column that wasn't moved.</summary>
+    private void SelectOnlyColumn(DataGridColumn column)
+    {
+        if (HeaderWasDragged || !CommitGridEdits()) return;
+        columnAnchor = column;
+        SetSelectedColumns([column]);
+    }
+
     private static bool IsInside<T>(DependencyObject? element, DependencyObject stop) where T : DependencyObject
     {
         for (; element is not null && element != stop; element = VisualTreeHelper.GetParent(element))
@@ -150,8 +166,10 @@ public partial class MainWindow
         foreach (DataGridColumn column in TableGrid.Columns)
         {
             bool selected = selectedColumns.Contains(column);
-            column.HeaderStyle = selected ? header : null;
-            column.CellStyle = selected ? cell : null;
+            // Clear rather than set null: a null local value also hides the window's header style and the
+            // grid's cell style, which carry the header's click handlers and the cell look.
+            if (selected) column.HeaderStyle = header; else column.ClearValue(DataGridColumn.HeaderStyleProperty);
+            if (selected) column.CellStyle = cell; else column.ClearValue(DataGridColumn.CellStyleProperty);
         }
         UpdateDeleteButtons();
         if (selectedColumns.Count > 0)

@@ -4,6 +4,8 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using ChromaticEditor;
 using ChromaticTables;
 using Reglet;
@@ -160,6 +162,16 @@ internal static class FileAndColumnChecks
         }
     }
 
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+            yield return child;
+            foreach (DependencyObject descendant in Descendants(child)) yield return descendant;
+        }
+    }
+
     private static void CheckColumns(string work)
     {
         var table = new DataTable();
@@ -183,6 +195,19 @@ internal static class FileAndColumnChecks
         // Copy whole columns as tab-separated text.
         window.SelectColumns("A", "C");
         Check(window.SelectedColumnsText() == "Name\tNote\r\nAlice\t\"tab\there\"\r\nBob\ty\r\n", "copy selected columns");
+
+        // A header click selects only that column; the header's sort button sorts and keeps the selection.
+        grid.UpdateLayout();
+        DataGridColumnHeader header = Descendants(grid).OfType<DataGridColumnHeader>().First(item => item.Column == Column("B"));
+        header.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Check(window.SelectedColumnNames.SequenceEqual(["B"]), "header click selects only its column");
+        grid.UpdateLayout();
+        Button sort = Descendants(header).OfType<Button>().Single();
+        sort.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Check(Column("B").Header?.ToString()?.EndsWith("↑1") == true && window.SelectedColumnNames.SequenceEqual(["B"]),
+            "sort button sorts the column");
+        sort.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Check(Column("B").Header?.ToString()?.EndsWith("↓1") == true, "second sort click reverses");
 
         // Insert a column left of B; undo removes it.
         DataColumn? inserted = window.InsertColumn(Column("B"), right: false);

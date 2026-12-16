@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Data;
 using System.Windows;
 using System.Windows.Automation;
@@ -148,6 +149,9 @@ public partial class MainWindow
         string columnName = column.SortMemberPath;
         var menu = new ContextMenu { PlacementTarget = header, Placement = PlacementMode.MousePoint };
 
+        menu.Items.Add(MenuItemFor("Sort ascending", () => SortByColumn(sheet, column, ListSortDirection.Ascending)));
+        menu.Items.Add(MenuItemFor("Sort descending", () => SortByColumn(sheet, column, ListSortDirection.Descending)));
+        menu.Items.Add(new Separator());
         bool inSelection = selectedColumns.Contains(column);
         if (inSelection && selectedColumns.Count > 1)
             menu.Items.Add(MenuItemFor($"Delete {selectedColumns.Count} selected columns", () => DeleteSelectedColumns()));

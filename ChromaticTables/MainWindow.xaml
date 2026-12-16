@@ -70,7 +70,36 @@
             <Setter Property="BorderBrush" Value="#5C5372"/>
             <Setter Property="BorderThickness" Value="0,0,1,1"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="ToolTip" Value="Click to sort; the most recently clicked column sorts first. Ctrl+click, Shift+click or Ctrl+drag to select columns. Right-click to insert, delete, hide or filter."/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="ToolTip" Value="Click to select the column; drag across headers to select several. Ctrl+click adds or removes a column, Shift+click selects a range. Drag a selected column to move it. ⇅ sorts. Right-click to sort, insert, delete, hide or filter."/>
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <DockPanel LastChildFill="True">
+                            <!-- The header's own click selects the column, so sorting has its own button. -->
+                            <Button x:Name="SortButton" Tag="SortButton" DockPanel.Dock="Right" Content="⇅" Focusable="False"
+                                    Cursor="Hand" Padding="4,0" Margin="6,-3,-4,-3" FontWeight="Normal"
+                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridColumnHeader}}"
+                                    ToolTip="Sort by this column; click again to reverse. The most recently sorted column sorts first."
+                                    AutomationProperties.Name="Sort by this column">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Chip" Background="Transparent" CornerRadius="3" Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Chip" Property="Background" Value="#33808080"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                            <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
             <EventSetter Event="Click" Handler="TableGrid_ColumnHeader_Click"/>
             <EventSetter Event="PreviewMouseLeftButtonDown" Handler="TableGrid_ColumnHeader_MouseDown"/>
             <EventSetter Event="MouseRightButtonUp" Handler="TableGrid_ColumnHeader_RightClick"/>
@@ -108,7 +137,7 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
-        <!-- Columns selected with Ctrl+click or Shift+click on their headers. -->
+        <!-- Columns selected by clicking or dragging across their headers. -->
         <Style x:Key="SelectedColumnHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
             <Setter Property="Background" Value="{DynamicResource Accent}"/>
             <Setter Property="Foreground" Value="{DynamicResource ShellForeground}"/>
@@ -202,7 +231,7 @@
                         <Path Style="{StaticResource ToolbarIcon}" Data="M 1,4 L 17,4 M 6,4 L 6,1 12,1 12,4 M 3,4 L 4,17 14,17 15,4 M 7,8 L 7,14 M 11,8 L 11,14"/>
                     </Button>
                     <Button x:Name="DeleteColumnsButton"
-                            ToolTip="Delete the selected columns (Delete key). Ctrl+click or Shift+click column headers to select columns."
+                            ToolTip="Delete the selected columns (Delete key). Click a column header, or drag across headers, to select columns."
                             AutomationProperties.Name="Delete selected columns" Style="{StaticResource ToolbarButton}"
                             IsEnabled="False" Click="DeleteColumns_Click">
                         <Path Style="{StaticResource ToolbarIcon}" Data="M 2,1 L 8,1 8,17 2,17 Z M 10,6 L 17,13 M 17,6 L 10,13"/>
@@ -361,7 +390,7 @@
                           RowBackground="#FFFFFF" AlternatingRowBackground="#FCFAF3"
                           HorizontalGridLinesBrush="#EEEAF0" VerticalGridLinesBrush="#EEEAF0"
                           CellStyle="{StaticResource TableCell}"
-                          Foreground="#242138" FontSize="14" EnableRowVirtualization="True"
+                          Foreground="#242138" FontSize="13" EnableRowVirtualization="True"
                           EnableColumnVirtualization="True" LoadingRow="TableGrid_LoadingRow"
                           RowEditEnding="TableGrid_RowEditEnding" PreviewKeyDown="TableGrid_PreviewKeyDown"
                           SelectedCellsChanged="TableGrid_SelectedCellsChanged">
